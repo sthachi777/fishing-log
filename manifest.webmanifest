@@ -1,0 +1,23 @@
+{
+  "name": "釣果手帳",
+  "short_name": "釣果手帳",
+  "description": "写真を選んで魚を押すだけで、釣行ごとに釣果を残し、すぐ見せられる自分用の手帳",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f8fe",
+  "theme_color": "#0d62a3",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

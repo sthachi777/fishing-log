@@ -1,0 +1,1950 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="釣果手帳">
+<meta name="theme-color" content="#0d62a3">
+<title>釣果手帳</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+  /* 色・丸み・文字の大きさは、設計図の「8. デザイン」の値 */
+  :root { --bg:#f1f8fe; --text:#12304d; --muted:#455e76; --bar:#0d62a3; --card:#ffffff; --soft:#d6ebfb;
+          --line:#b5d5ee; --edge:#5c84a5; --accent:#0f70bd; --on-accent:#ffffff; --mark:#b93815;
+          --btn-r:14px; --card-r:16px; --pic-r:10px; --field-r:10px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font-size:16px; line-height:1.5;
+               font-family:-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif; }
+  body { min-height:100dvh; display:flex; flex-direction:column; }
+  .bar { position:sticky; top:0; z-index:1; display:flex; justify-content:space-between; align-items:center; gap:8px;
+         min-height:56px; padding:max(6px, env(safe-area-inset-top)) 16px 6px; background:var(--bar); color:var(--on-accent); }
+  .bar h1 { margin:0; font-size:20px; }
+  main { flex:1; padding:14px 16px; }
+  .foot { position:sticky; bottom:0; padding:12px 16px max(12px, env(safe-area-inset-bottom));
+          background:var(--bg); border-top:1px solid var(--line); }
+  .foot:empty { display:none; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  button { min-height:44px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid var(--mark); outline-offset:2px; }
+  .bar button { min-width:44px; padding:0; border:0; background:none; color:inherit; }
+  .bar .side { flex:1; display:flex; }
+  .bar .side:last-child { justify-content:flex-end; }
+  .bar.home .side:first-child { display:none; }
+  .muted { color:var(--muted); font-size:14px; }
+  .break { overflow-wrap:anywhere; white-space:pre-wrap; }
+  .main { display:flex; align-items:center; justify-content:center; width:100%; min-height:52px; border:0;
+          border-radius:var(--btn-r); background:var(--accent); color:var(--on-accent); font-size:18px; font-weight:bold; }
+  .sub { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; padding:0 12px;
+         border:2px solid var(--accent); border-radius:var(--btn-r); background:none; color:var(--accent); font-weight:bold; }
+  .total { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 12px;
+           padding:12px 16px; margin-bottom:12px; border-radius:var(--card-r); background:var(--soft); }
+  .total b { font-size:22px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; }
+  .chip { max-width:100%; padding:8px 16px; border:1px solid var(--edge); border-radius:var(--btn-r);
+          background:var(--card); overflow-wrap:anywhere; text-align:left; }
+  .chip[aria-pressed=true] { border-color:var(--accent); background:var(--accent); color:var(--on-accent); font-weight:bold; }
+  .row { display:flex; align-items:center; gap:14px; width:100%; padding:10px; margin-bottom:10px; text-align:left;
+         border:1px solid var(--line); border-radius:var(--card-r); background:var(--card); }
+  .row > :last-child { min-width:0; overflow-wrap:anywhere; }
+  .row b { font-size:18px; }
+  .row .pic { flex:none; width:132px; height:99px; object-fit:cover; border-radius:var(--pic-r); }
+  .nopic { display:block; background:var(--soft); color:var(--accent); }
+  .nopic svg { display:block; width:100%; height:100%; }
+  .hero { margin:-14px -16px 12px; }
+  .hero .nopic { height:264px; }
+  .photos { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; background:var(--text); }
+  .photos::-webkit-scrollbar { display:none; }
+  .photos img { flex:none; width:100%; height:min(60dvh, 420px); object-fit:contain; scroll-snap-align:center; scroll-snap-stop:always; }
+  .dots { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding-top:10px; }
+  .dots i { width:10px; height:10px; border:1px solid var(--accent); border-radius:50%; }
+  .dots i.on { background:var(--accent); }
+  .detail h2 { margin:0; font-size:20px; }
+  .detail p { margin:6px 0; }
+  .detail .money { font-size:20px; font-weight:bold; }
+  #toast { position:fixed; left:16px; right:16px; bottom:calc(96px + env(safe-area-inset-bottom)); z-index:3; padding:12px 16px;
+           border-radius:var(--btn-r); background:var(--text); color:var(--on-accent); text-align:center; }
+  #toast:empty { padding:0; }
+  dialog { width:min(340px, calc(100% - 32px)); padding:20px; border:0; border-radius:var(--card-r);
+           background:var(--card); color:var(--text); }
+  dialog::backdrop { background:#12304d99; }
+  dialog p { margin:0 0 16px; }
+  dialog .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  dialog .main { min-height:44px; font-size:16px; }
+  .form > * { margin:0; }
+  .form label:not(.sub), .form .label { display:block; margin:12px 0 4px; color:var(--muted); font-size:14px; }
+  .form input:not([type=file]), .form select, .form textarea {
+    width:100%; min-width:0; min-height:44px; padding:8px 12px; border:1px solid var(--edge);
+    border-radius:var(--field-r); background:var(--card); color:var(--text); font-size:16px; }
+  .form input[type=date] { -webkit-appearance:none; appearance:none; text-align:left; }
+  .thumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(82px, 1fr)); gap:8px; }
+  .thumb { position:relative; display:block; width:100%; aspect-ratio:1; padding:0; overflow:hidden; border:3px solid transparent;
+           border-radius:var(--pic-r); background:var(--soft); }
+  .thumb[aria-pressed=true] { border-color:var(--accent); }
+  .thumb img { display:block; width:100%; height:100%; object-fit:cover; }
+  .thumb em { position:absolute; left:4px; top:4px; padding:4px; border-radius:6px; background:var(--accent);
+              color:var(--on-accent); font-size:14px; font-style:normal; line-height:1; }
+  .link { display:block; width:100%; padding:0; border:0; background:none; color:var(--mark); text-decoration:underline; }
+  .detail .link { margin-top:24px; }
+  .pick { position:relative; margin-top:8px; }
+  .file { position:absolute; width:1px; height:1px; opacity:0; }
+  .file:focus-visible + label { outline:3px solid var(--mark); outline-offset:2px; }
+  .file:disabled + label { opacity:.5; }
+  .stack { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
+  .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; }
+  .fish { margin-top:10px; padding:10px 14px; border:1px solid var(--line); border-radius:var(--card-r); background:var(--card); }
+  .error { margin:4px 0 0; color:var(--mark); font-weight:bold; }
+  .error:empty { display:none; }
+  .notice { margin-top:8px; padding:10px 14px; border:2px solid var(--mark); border-radius:var(--card-r); background:var(--card); }
+  .env { margin:10px 0; padding:10px 14px; border:1px solid var(--line); border-radius:var(--card-r); background:var(--card); }
+  .tide { display:block; width:100%; height:auto; margin:4px 0; }
+  .tide text { font-size:12px; fill:var(--muted); }
+  .mark { color:var(--mark); }
+  .credit { font-size:12px; }
+  .credit a { display:flex; align-items:center; min-height:44px; color:var(--accent); overflow-wrap:anywhere; }
+  .pickable[aria-pressed=false] img { opacity:.35; }
+  .pickable[aria-pressed=false] em { display:none; }
+</style>
+</head>
+<body>
+<header class="bar" id="bar"><h1>釣果手帳</h1></header>
+<main id="main"></main>
+<footer class="foot" id="foot"></footer>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+window.FL = {};
+
+// ---- 保存（iPhone の中の IndexedDB） ----
+FL.db = (function () {
+  var opening = null;
+
+  function open() {
+    if (!opening) {
+      opening = new Promise(function (resolve, reject) {
+        var req = indexedDB.open("fishing-log", 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          db.createObjectStore("trips", { keyPath: "id" });
+          db.createObjectStore("photos", { keyPath: "id" }).createIndex("tripId", "tripId");
+          db.createObjectStore("photoData", { keyPath: "id" });
+          db.createObjectStore("spots", { keyPath: "id" });
+          db.createObjectStore("meta", { keyPath: "key" });
+        };
+        req.onsuccess = function () {
+          var db = req.result;
+          // iPhone が接続を切ったときは、次に使うときにつなぎ直す
+          db.onclose = function () { opening = null; };
+          db.onversionchange = function () { db.close(); opening = null; };
+          resolve(db);
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+      opening.catch(function () { opening = null; });
+    }
+    return opening;
+  }
+
+  // 接続が切れていたら（iPhone でほかのアプリから戻ったときなど）、1回だけつなぎ直す
+  async function begin(stores, mode) {
+    var option = mode === "readwrite" ? { durability: "strict" } : undefined;
+    var db = await open();
+    try {
+      return db.transaction(stores, mode, option);
+    } catch (e) {
+      if (e.name !== "InvalidStateError") throw e;
+      opening = null;
+      db.close();
+      return (await open()).transaction(stores, mode, option);
+    }
+  }
+
+  // work の中の読み書きは、全部成功するか、全部やめるかのどちらかになる。
+  // work の返り値（関数なら、終わったあとに呼んだ結果）を返す
+  async function run(stores, mode, work) {
+    var tx = await begin(stores, mode);
+    return new Promise(function (resolve, reject) {
+      var result, failure = null;
+      tx.oncomplete = function () { resolve(typeof result === "function" ? result() : result); };
+      tx.onabort = function () { reject(failure || tx.error || new Error("保存を取り消しました")); };
+      try {
+        result = work(function (name) { return tx.objectStore(name); });
+      } catch (e) {
+        failure = e;
+        tx.abort();
+      }
+    });
+  }
+
+  function read(store, makeRequest) {
+    return run([store], "readonly", function (s) {
+      var req = makeRequest(s(store));
+      return function () { return req.result; };
+    });
+  }
+
+  function deletePhotosOf(s, tripId) {
+    var req = s("photos").index("tripId").getAllKeys(tripId);
+    req.onsuccess = function () {
+      req.result.forEach(function (id) {
+        s("photos").delete(id);
+        s("photoData").delete(id);
+      });
+    };
+  }
+
+  function deleteDraft(s) {
+    s("meta").delete("draft");
+    s("meta").delete(IDBKeyRange.bound("draftBytes:", "draftBytes:\uffff"));
+  }
+
+  function askToKeepData() {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  }
+
+  return {
+    getTrips: function () { return read("trips", function (s) { return s.getAll(); }); },
+    getTrip: function (id) { return read("trips", function (s) { return s.get(id); }); },
+    getSpots: function () { return read("spots", function (s) { return s.getAll(); }); },
+    getPhotos: async function (tripId) {
+      var list = await read("photos", function (s) { return s.index("tripId").getAll(tripId); });
+      return list.sort(function (a, b) { return a.order - b.order; });
+    },
+    getPhotoBytes: async function (id) {
+      var row = await read("photoData", function (s) { return s.get(id); });
+      return row && row.bytes;
+    },
+    getMeta: async function (key) {
+      var row = await read("meta", function (s) { return s.get(key); });
+      return row && row.value;
+    },
+    setMeta: function (key, value) {
+      return run(["meta"], "readwrite", function (s) { s("meta").put({ key: key, value: value }); });
+    },
+
+    // 書きかけ。大きい写真は、足したときだけ別に書く（文字を打つたびに写真を書き直さないため）
+    putDraft: function (draft, addPhotos, dropIds) {
+      return run(["meta"], "readwrite", function (s) {
+        addPhotos.forEach(function (p) { s("meta").put({ key: "draftBytes:" + p.id, value: p.bytes }); });
+        dropIds.forEach(function (id) { s("meta").delete("draftBytes:" + id); });
+        s("meta").put({ key: "draft", value: draft });
+      });
+    },
+    getDraft: function () {
+      return run(["meta"], "readonly", function (s) {
+        var draft = null, req = s("meta").get("draft");
+        req.onsuccess = function () {
+          if (!req.result) return;
+          draft = req.result.value;
+          (draft.photos || []).forEach(function (p) {
+            var one = s("meta").get("draftBytes:" + p.id);
+            one.onsuccess = function () { if (one.result) p.bytes = one.result.value; };
+          });
+        };
+        return function () { return draft; };
+      });
+    },
+    clearDraft: function () {
+      return run(["meta"], "readwrite", function (s) { deleteDraft(s); });
+    },
+
+    saveTrip: async function (data) {
+      await run(["trips", "photos", "photoData", "spots", "meta"], "readwrite", function (s) {
+        s("trips").put(data.trip);
+        if (data.newSpot) s("spots").put(data.newSpot);
+        data.removedIds.forEach(function (id) {
+          s("photos").delete(id);
+          s("photoData").delete(id);
+        });
+        data.photos.forEach(function (p) {
+          var info = Object.assign({}, p);
+          delete info.bytes;
+          s("photos").put(info);
+          if (p.bytes) s("photoData").put({ id: p.id, bytes: p.bytes });
+        });
+        var used = data.trip.fish.map(function (f) { return f.name; });
+        var req = s("meta").get("fishNames");
+        req.onsuccess = function () {
+          var old = req.result ? req.result.value : [];
+          s("meta").put({ key: "fishNames", value: used.concat(old.filter(function (n) { return used.indexOf(n) < 0; })) });
+        };
+        deleteDraft(s);
+      });
+      askToKeepData();
+    },
+
+    deleteTrip: function (id) {
+      return run(["trips", "photos", "photoData"], "readwrite", function (s) {
+        s("trips").delete(id);
+        deletePhotosOf(s, id);
+      });
+    },
+
+    // 天気・潮を付ける。updatedAt は変えない（バックアップで新しいほうを選ぶのに使うため）
+    setEnv: function (id, envKey, env) {
+      return run(["trips"], "readwrite", function (s) {
+        var ok = false, req = s("trips").get(id);
+        req.onsuccess = function () {
+          var trip = req.result;
+          if (!trip || trip.envKey !== envKey) return;
+          ok = true;
+          trip.env = env;
+          s("trips").put(trip);
+        };
+        return function () { return ok; };
+      });
+    },
+
+    // バックアップの読み込み。変える分だけを、1回でまとめて書く
+    applyChanges: function (c) {
+      return run(["trips", "photos", "photoData", "spots", "meta"], "readwrite", function (s) {
+        c.removedPhotoIds.forEach(function (id) {
+          s("photos").delete(id);
+          s("photoData").delete(id);
+        });
+        ["trips", "photos", "photoData", "spots"].forEach(function (name) {
+          c[name].forEach(function (row) { s(name).put(row); });
+        });
+        s("meta").put({ key: "fishNames", value: c.fishNames });
+      });
+    }
+  };
+})();
+
+// ---- 写真（撮影情報の読み取りと縮小） ----
+FL.photo = (function () {
+  var SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+
+  // 読めない所があっても、ほかの項目は読む
+  function attempt(work) {
+    try { return work(); } catch (e) { return null; }
+  }
+
+  // "2026:11:14 08:07:42" → "2026-11-14T08:07:42"。ありえない日時は null
+  function toTime(text) {
+    var m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text || "");
+    if (!m || m[1] === "0000") return null;
+    var iso = m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6];
+    var d = new Date(iso + "Z");
+    return !isNaN(d) && d.toISOString().slice(0, 19) === iso ? iso : null;
+  }
+
+  function parseTiff(dv, t, le) {
+    function ifd(off) {
+      var out = {}, n = dv.getUint16(t + off, le);
+      for (var k = 0; k < n; k++) {
+        var e = t + off + 2 + k * 12;
+        if (e + 12 > dv.byteLength) break;
+        var type = dv.getUint16(e + 2, le), count = dv.getUint32(e + 4, le);
+        out[dv.getUint16(e, le)] = { count: count, at: (SIZE[type] || 1) * count > 4 ? t + dv.getUint32(e + 8, le) : e + 8 };
+      }
+      return out;
+    }
+    function text(x) {
+      var s = "";
+      for (var k = 0; k < Math.min(x.count, 40); k++) {
+        var c = dv.getUint8(x.at + k);
+        if (!c) break;
+        s += String.fromCharCode(c);
+      }
+      return s;
+    }
+    function degrees(x, ref, max) {
+      if (x.count < 3) return null;
+      var v = [0, 8, 16].map(function (k) { return dv.getUint32(x.at + k, le) / dv.getUint32(x.at + k + 4, le); });
+      var d = v[0] + v[1] / 60 + v[2] / 3600;
+      if (!isFinite(d) || d > max) return null;
+      return /[SW]/.test(text(ref)) ? -d : d;
+    }
+
+    var root = attempt(function () { return ifd(dv.getUint32(t + 4, le)); }) || {};
+    var takenAt = attempt(function () { return toTime(text(ifd(dv.getUint32(root[0x8769].at, le))[0x9003])); });
+    var place = attempt(function () {
+      var g = ifd(dv.getUint32(root[0x8825].at, le));
+      return [degrees(g[2], g[1], 90), degrees(g[4], g[3], 180)];
+    });
+    // 緯度・経度が両方 0 のときは、位置が取れていない写真とみなす
+    if (!place || place[0] === null || place[1] === null || (!place[0] && !place[1])) place = [null, null];
+    return { takenAt: takenAt, lat: place[0], lon: place[1] };
+  }
+
+  // ファイルの中から撮影情報の目印（Exif）を探す。JPEG でも HEIC でも目印は同じ
+  function readExif(buf) {
+    var b = new Uint8Array(buf), dv = new DataView(buf);
+    for (var i = 0; i + 14 <= b.length; i++) {
+      if (b[i] === 0x45 && b[i + 1] === 0x78 && b[i + 2] === 0x69 && b[i + 3] === 0x66 && !b[i + 4] && !b[i + 5]) {
+        var t = i + 6, le = b[t] === 0x49 && b[t + 1] === 0x49, be = b[t] === 0x4D && b[t + 1] === 0x4D;
+        if ((le || be) && dv.getUint16(t + 2, le) === 42) return parseTiff(dv, t, le);
+      }
+    }
+    return { takenAt: null, lat: null, lon: null };
+  }
+
+  // 小さくして作り直す（作り直すと、位置などの撮影情報は入らない）
+  async function shrink(img, max, quality) {
+    var scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    var blob = await new Promise(function (resolve) { c.toBlob(resolve, "image/jpeg", quality); });
+    c.width = c.height = 0; // iPhone のメモリを早く空ける
+    if (!blob) throw new Error("写真を読み込めません");
+    return blob.arrayBuffer();
+  }
+
+  async function load(file) {
+    var url = URL.createObjectURL(file), img = new Image();
+    try {
+      var info = readExif(await file.arrayBuffer());
+      await new Promise(function (resolve, reject) {
+        img.onload = resolve;
+        img.onerror = function () { reject(new Error("写真を読み込めません")); };
+        img.src = url;
+      });
+      info.bytes = await shrink(img, 1600, 0.8);
+      info.thumb = await shrink(img, 320, 0.75);
+      return info;
+    } finally {
+      img.onload = img.onerror = null;
+      img.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  return { readExif: readExif, load: load };
+})();
+
+// ---- 計算（日付・合計・釣り場・港・潮） ----
+FL.calc = (function () {
+  // 潮位表の港 [記号, 名前, 緯度, 経度]（239件）。tools/make_ports.py で作る
+  // 出典：気象庁ホームページ https://www.data.jma.go.jp/kaiyou/db/tide/suisan/station.php
+  var PORTS = /* PORTS:START */[
+    ["WN", "稚内", 45.4, 141.6833], ["KE", "枝幸", 44.9333, 142.5833], ["A0", "紋別", 44.35, 143.3667], ["AS", "網走", 44.0167, 144.2833],
+    ["A6", "羅臼", 44.0167, 145.2], ["NM", "根室", 43.35, 145.5833], ["HN", "花咲", 43.2833, 145.5667], ["KP", "霧多布", 43.0833, 145.1167],
+    ["KR", "釧路", 42.9833, 144.3667], ["B1", "十勝", 42.3, 143.3167], ["A9", "浦河", 42.1667, 142.7667], ["C8", "苫小牧東", 42.6, 141.8167],
+    ["TM", "苫小牧西", 42.6333, 141.6167], ["SO", "白老", 42.5167, 141.3167], ["A8", "室蘭", 42.35, 140.95], ["A3", "森", 42.1167, 140.6],
+    ["HK", "函館", 41.7833, 140.7167], ["Q0", "吉岡", 41.45, 140.2333], ["A5", "松前", 41.4167, 140.1], ["ES", "江差", 41.8667, 140.1333],
+    ["ZP", "奥尻", 42.0833, 139.4833], ["OR", "奥尻港", 42.1667, 139.5167], ["SE", "瀬棚", 42.45, 139.85], ["B6", "寿都", 42.8, 140.2333],
+    ["B5", "岩内", 42.9833, 140.5], ["Z8", "忍路", 43.2167, 140.8667], ["B3", "小樽", 43.2, 141.0], ["IK", "石狩新港", 43.2167, 141.3],
+    ["B2", "留萌", 43.95, 141.6333], ["F3", "沓形", 45.1833, 141.1333], ["Q1", "竜飛", 41.25, 140.3833], ["AO", "青森", 40.8333, 140.7667],
+    ["ZA", "浅虫", 40.9, 140.8667], ["Q2", "大湊", 41.25, 141.15], ["B4", "大間", 41.5333, 140.9], ["SH", "下北", 41.3667, 141.2333],
+    ["XS", "むつ小川原", 40.9333, 141.3833], ["HG", "八戸港", 40.5333, 141.55], ["XT", "久慈", 40.2, 141.8], ["MY", "宮古", 39.65, 141.9833],
+    ["Q6", "釜石", 39.2667, 141.8833], ["OF", "大船渡", 39.0167, 141.75], ["AY", "鮎川", 38.3, 141.5], ["E6", "石巻", 38.4, 141.2667],
+    ["SG", "塩釜", 38.3167, 141.0333], ["SD", "仙台新港", 38.2667, 141.0], ["ZM", "相馬", 37.8333, 140.9667], ["ON", "小名浜", 36.9333, 140.9],
+    ["D1", "日立", 36.5, 140.6333], ["D3", "大洗", 36.3, 140.5667], ["D2", "鹿島", 35.9333, 140.7], ["CS", "銚子漁港", 35.75, 140.8667],
+    ["ZF", "勝浦", 35.1333, 140.25], ["MR", "布良", 34.9167, 139.8333], ["TT", "館山", 34.9833, 139.85], ["KZ", "木更津", 35.3667, 139.9167],
+    ["QL", "千葉", 35.5667, 140.05], ["CB", "千葉港", 35.6, 140.1], ["TK", "東京", 35.65, 139.7667], ["KW", "川崎", 35.5167, 139.75],
+    ["YK", "京浜港", 35.4667, 139.6333], ["QS", "横浜", 35.45, 139.65], ["HM", "本牧", 35.4333, 139.6667], ["QN", "横須賀", 35.2833, 139.65],
+    ["Z1", "油壺", 35.1667, 139.6167], ["OK", "岡田", 34.7833, 139.3833], ["QO", "神津島", 34.2167, 139.1333], ["MJ", "三宅島（坪田）", 34.05, 139.55],
+    ["QP", "三宅島（阿古）", 34.0667, 139.4833], ["D4", "八丈島（八重根）", 33.1, 139.7667], ["QQ", "八丈島（神湊）", 33.1333, 139.8], ["CC", "父島", 27.1, 142.2],
+    ["MC", "南鳥島", 24.2833, 153.9833], ["D8", "湘南港", 35.3, 139.4833], ["OD", "小田原", 35.2333, 139.15], ["Z3", "伊東", 34.9, 139.1333],
+    ["D6", "下田", 34.6833, 138.9667], ["QK", "南伊豆", 34.6333, 138.8833], ["G9", "石廊崎", 34.6167, 138.85], ["Z4", "田子", 34.8, 138.7667],
+    ["UC", "内浦", 35.0167, 138.8833], ["SM", "清水港", 35.0167, 138.5167], ["Z5", "焼津", 34.8667, 138.3333], ["OM", "御前崎", 34.6167, 138.2167],
+    ["MI", "舞阪", 34.6833, 137.6167], ["I4", "赤羽根", 34.6, 137.1833], ["G4", "三河", 34.7333, 137.3167], ["G5", "形原", 34.7833, 137.1833],
+    ["G8", "衣浦", 34.8833, 136.95], ["ZD", "鬼崎", 34.9, 136.8167], ["NG", "名古屋", 35.0833, 136.8833], ["G3", "四日市港", 34.9667, 136.6333],
+    ["TB", "鳥羽", 34.4833, 136.8167], ["OW", "尾鷲", 34.0833, 136.2], ["KN", "熊野", 33.9333, 136.1667], ["UR", "浦神", 33.5667, 135.9],
+    ["KS", "串本", 33.4833, 135.7667], ["SR", "白浜", 33.6833, 135.3833], ["GB", "御坊", 33.85, 135.1667], ["H1", "下津", 34.1167, 135.1333],
+    ["Z9", "海南", 34.15, 135.2], ["WY", "和歌山", 34.2167, 135.15], ["TN", "淡輪", 34.3333, 135.1833], ["KK", "関空島", 34.4333, 135.2],
+    ["J2", "岸和田", 34.4667, 135.3667], ["IO", "泉大津", 34.5167, 135.4], ["SI", "堺", 34.6, 135.4667], ["OS", "大阪", 34.65, 135.4333],
+    ["AM", "尼崎", 34.7, 135.4], ["J5", "西宮", 34.7167, 135.3333], ["KB", "神戸", 34.6833, 135.1833], ["AK", "明石", 34.65, 134.9833],
+    ["ST", "洲本", 34.35, 134.9], ["EI", "江井", 34.4667, 134.8333], ["K1", "姫路（飾磨）", 34.7833, 134.6667], ["SB", "三蟠", 34.6, 133.9833],
+    ["UN", "宇野", 34.4833, 133.95], ["MM", "水島", 34.5333, 133.7333], ["LG", "乙島", 34.5, 133.6833], ["IZ", "糸崎", 34.4, 133.0833],
+    ["TH", "竹原", 34.3333, 132.9167], ["Q9", "呉", 34.2333, 132.55], ["Q8", "広島", 34.35, 132.4667], ["QA", "徳山", 34.0333, 131.8],
+    ["J9", "三田尻", 34.0333, 131.5833], ["WH", "宇部", 33.9333, 131.25], ["CF", "長府", 34.0167, 131.0], ["A1", "弟子待", 33.9333, 130.9333],
+    ["TI", "田ノ首", 33.9167, 130.9167], ["OH", "大山の鼻", 33.9167, 130.9], ["HR", "南風泊", 33.95, 130.8833], ["MT", "松山", 33.8667, 132.7167],
+    ["M3", "波止浜", 34.1, 132.9333], ["M0", "今治市小島", 34.1333, 132.9833], ["M1", "来島航路", 34.1167, 132.9833], ["L0", "今治", 34.0667, 133.0],
+    ["NI", "新居浜", 33.9667, 133.2667], ["L8", "伊予三島", 33.9833, 133.55], ["TX", "多度津", 34.2833, 133.75], ["AX", "青木", 34.3667, 133.6833],
+    ["J8", "与島", 34.3833, 133.8167], ["TA", "高松", 34.35, 134.05], ["KM", "小松島", 34.0167, 134.5833], ["J6", "橘", 33.8667, 134.6333],
+    ["AW", "阿波由岐", 33.7667, 134.6], ["HW", "日和佐", 33.7167, 134.55], ["L7", "甲浦", 33.55, 134.3], ["MU", "室戸岬", 33.2667, 134.1667],
+    ["KC", "高知", 33.5, 133.5667], ["V7", "須崎", 33.3833, 133.3], ["ZH", "久礼", 33.3333, 133.25], ["L6", "高知下田", 32.9333, 133.0],
+    ["TS", "土佐清水", 32.7833, 132.9667], ["SU", "片島", 32.9167, 132.7], ["UW", "宇和島", 33.2333, 132.55], ["N1", "日明", 33.9167, 130.8833],
+    ["N0", "砂津", 33.9, 130.8833], ["MO", "門司", 33.95, 130.95], ["AH", "青浜", 33.95, 131.0167], ["O3", "苅田", 33.8, 131.0],
+    ["BP", "別府", 33.3, 131.5], ["QC", "大分", 33.2667, 131.6833], ["X5", "佐伯", 32.95, 131.9667], ["Z6", "細島", 32.4333, 131.6667],
+    ["MG", "宮崎", 31.9, 131.45], ["AB", "油津", 31.5833, 131.4167], ["X6", "志布志", 31.4833, 131.1167], ["QG", "大泊", 31.0167, 130.6833],
+    ["KG", "鹿児島", 31.6, 130.5667], ["MK", "枕崎", 31.2667, 130.3], ["ZJ", "阿久根", 32.0167, 130.1833], ["QH", "西之表", 30.7333, 131.0],
+    ["TJ", "種子島", 30.4667, 130.9667], ["QI", "中之島", 29.85, 129.85], ["QJ", "名瀬", 28.4, 129.5], ["O9", "奄美", 28.3167, 129.5333],
+    ["NK", "中城湾港", 26.3333, 127.8333], ["ZO", "沖縄", 26.1833, 127.8167], ["NH", "那覇", 26.2167, 127.6667], ["DJ", "南大東", 25.8667, 131.2333],
+    ["R1", "平良", 24.8167, 125.2833], ["IS", "石垣", 24.3333, 124.1667], ["IJ", "西表", 24.35, 123.75], ["YJ", "与那国", 24.45, 122.95],
+    ["O7", "水俣", 32.2, 130.3667], ["O5", "八代", 32.5167, 130.5667], ["HS", "本渡瀬戸", 32.4333, 130.2167], ["RH", "苓北", 32.4667, 130.0333],
+    ["MS", "三角", 32.6167, 130.45], ["KU", "熊本", 32.75, 130.5667], ["O6", "大牟田", 33.0167, 130.4167], ["OU", "大浦", 32.9833, 130.2167],
+    ["KT", "口之津", 32.6, 130.2], ["NS", "長崎", 32.7333, 129.8667], ["KO", "皇后", 32.7167, 129.8333], ["FE", "福江", 32.7, 128.85],
+    ["QD", "佐世保", 33.15, 129.7167], ["X2", "平戸瀬戸", 33.3667, 129.5833], ["ZL", "仮屋", 33.4667, 129.85], ["KA", "唐津", 33.4667, 129.9667],
+    ["QF", "博多", 33.6167, 130.4], ["X3", "郷ノ浦", 33.75, 129.6833], ["QE", "厳原", 34.2, 129.3], ["O1", "対馬", 34.2667, 129.3167],
+    ["N5", "対馬比田勝", 34.65, 129.4833], ["K5", "萩", 34.4333, 131.4167], ["ZK", "須佐", 34.6333, 131.6], ["HA", "浜田", 34.9, 132.0667],
+    ["SK", "境", 35.55, 133.25], ["SA", "西郷", 36.2, 133.3333], ["ZE", "田後", 35.6, 134.3167], ["T6", "津居山", 35.65, 134.8333],
+    ["T2", "宮津", 35.5333, 135.2], ["MZ", "舞鶴", 35.4833, 135.3833], ["XM", "敦賀", 35.6667, 136.0667], ["ZG", "三国", 36.25, 136.15],
+    ["T1", "金沢", 36.6167, 136.6], ["Z7", "輪島", 37.4, 136.9], ["SZ", "能登", 37.5, 137.15], ["XO", "七尾", 37.05, 136.9667],
+    ["XQ", "伏木富山", 36.8, 137.0667], ["SN", "新湊", 36.7833, 137.1167], ["TY", "富山", 36.7667, 137.2167], ["I7", "生地", 36.8833, 137.4167],
+    ["T3", "直江津", 37.1833, 138.25], ["ZC", "柏崎", 37.35, 138.5167], ["S6", "新潟西港", 37.9333, 139.0667], ["I5", "新潟東港", 37.9833, 139.2167],
+    ["ZN", "小木", 37.8167, 138.2833], ["RZ", "両津", 38.0833, 138.4333], ["S0", "佐渡", 38.3167, 138.5167], ["QR", "粟島", 38.4667, 139.25],
+    ["ZB", "鼠ヶ関", 38.5667, 139.55], ["S9", "酒田", 38.9167, 139.8167], ["ZQ", "飛島", 39.1833, 139.55], ["S1", "秋田", 39.75, 140.0667],
+    ["S2", "船川港", 39.9167, 139.85], ["ZI", "男鹿", 39.95, 139.7], ["FK", "深浦", 40.65, 139.9333]
+  ]/* PORTS:END */.map(function (p) {
+    return { code: p[0], name: p[1], lat: p[2], lon: p[3] };
+  });
+
+  // 潮名の区分（月と太陽の角度。MIRC方式）。[この角度より小さければ, 潮名]
+  var TIDE_NAMES = [[31, "大潮"], [67, "中潮"], [103, "小潮"], [115, "長潮"], [127, "若潮"], [163, "中潮"], [211, "大潮"],
+                    [247, "中潮"], [283, "小潮"], [295, "長潮"], [307, "若潮"], [343, "中潮"], [360, "大潮"]];
+  var DAY = 86400000;
+
+  function rad(deg) { return deg * Math.PI / 180; }
+  function dayNumber(date) { return Date.parse(date + "T00:00:00Z") / DAY; }
+
+  function parseNumber(text, opt) {
+    var s = String(text).normalize("NFKC").replace(/[,、\s]/g, "");
+    if (!s) return null;
+    if (!/^\d+(\.\d+)?$/.test(s)) throw new Error("0以上の数字を入れてください");
+    if (opt.integer && s.indexOf(".") >= 0) throw new Error("小数は使えません");
+    return Number(s);
+  }
+
+  function addDays(date, n) { return new Date((dayNumber(date) + n) * DAY).toISOString().slice(0, 10); }
+  function dayDiff(a, b) { return dayNumber(b) - dayNumber(a); }
+  // 日本時間の日付（世界標準時より9時間進んでいる）
+  function today(now) { return new Date((now || new Date()).getTime() + 9 * 3600000).toISOString().slice(0, 10); }
+
+  function byTime(a, b) {
+    if (a.takenAt !== b.takenAt) {
+      if (!a.takenAt) return 1;
+      if (!b.takenAt) return -1;
+      return a.takenAt < b.takenAt ? -1 : 1;
+    }
+    return a.order - b.order;
+  }
+  function firstPhoto(photos) {
+    return photos.filter(function (p) { return p.takenAt; }).sort(byTime)[0] || null;
+  }
+  function placePhoto(photos) {
+    return photos.filter(function (p) { return p.lat !== null && p.lon !== null; }).sort(byTime)[0] || null;
+  }
+
+  function distanceKm(a, b) {
+    var h = Math.pow(Math.sin(rad(b.lat - a.lat) / 2), 2)
+      + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.pow(Math.sin(rad(b.lon - a.lon) / 2), 2);
+    return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function nearest(list, lat, lon, maxKm) {
+    var best = null, bestKm = maxKm;
+    list.forEach(function (x) {
+      if (x.lat === null || x.lon === null) return;
+      var km = distanceKm(x, { lat: lat, lon: lon });
+      if (km <= bestKm) { best = x; bestKm = km; }
+    });
+    return best;
+  }
+
+  function yearTotal(trips, year) {
+    var sum = { count: 0, amount: 0 };
+    trips.forEach(function (t) {
+      if (t.date.slice(0, 4) !== String(year)) return;
+      sum.amount += t.amount || 0;
+      // 数が空欄の魚は1匹と数える
+      t.fish.forEach(function (f) { sum.count += f.count === null ? 1 : f.count; });
+    });
+    return sum;
+  }
+  function sortTrips(trips) {
+    return trips.slice().sort(function (a, b) {
+      return a.date === b.date ? b.createdAt - a.createdAt : (a.date < b.date ? 1 : -1);
+    });
+  }
+
+  // その日の正午（日本時間）の、月と太陽の角度で決める
+  function tideName(date) {
+    var T = (Date.parse(date + "T03:00:00Z") - Date.UTC(2000, 0, 1, 12)) / DAY / 36525;
+    var D = 297.8501921 + 445267.1114034 * T, M = 357.5291092 + 35999.0502909 * T;
+    var m = 134.9633964 + 477198.8675055 * T, F = 93.2720950 + 483202.0175233 * T;
+    function sin(x) { return Math.sin(rad(x)); }
+    var angle = D + 6.288774 * sin(m) + 1.274027 * sin(2 * D - m) + 0.658314 * sin(2 * D) + 0.213618 * sin(2 * m)
+      - 0.185116 * sin(M) - 0.114332 * sin(2 * F) - 1.914602 * sin(M) - 0.019993 * sin(2 * M);
+    angle = ((angle % 360) + 360) % 360;
+    return TIDE_NAMES.find(function (x) { return angle < x[0]; })[1];
+  }
+
+  // 気象庁の潮位表から、その日の0〜23時の潮位（cm）を取り出す。読めなければ null
+  function parseTide(text, date, code) {
+    var part = date.split("-").map(Number);
+    var line = text.split(/\r?\n/).find(function (l) {
+      return l.length === 136 && l.slice(78, 80) === code && Number(l.slice(72, 74)) === part[0] % 100
+        && Number(l.slice(74, 76)) === part[1] && Number(l.slice(76, 78)) === part[2];
+    });
+    if (!line) return null;
+    var hours = [];
+    for (var i = 0; i < 24; i++) {
+      var s = line.slice(i * 3, i * 3 + 3).trim();
+      if (!/^-?\d+$/.test(s)) return null;
+      hours.push(Number(s));
+    }
+    return hours;
+  }
+
+  return {
+    PORTS: PORTS, parseNumber: parseNumber, addDays: addDays, dayDiff: dayDiff, today: today,
+    firstPhoto: firstPhoto, placePhoto: placePhoto, distanceKm: distanceKm,
+    findSpot: function (spots, lat, lon) { return nearest(spots, lat, lon, 0.5); },
+    nearestPort: function (lat, lon) { return nearest(PORTS, lat, lon, 100); },
+    yearTotal: yearTotal, sortTrips: sortTrips, tideName: tideName, parseTide: parseTide
+  };
+})();
+
+// ---- 画面の部品・一覧・見せる画面 ----
+FL.ui = (function () {
+  var view = 0, urls = [], filter = null, listScroll = 0, toastTimer = null;
+  var FISH = '<svg viewBox="0 0 160 120" aria-hidden="true"><path d="M104 60l34-24q-8 24 0 48z" fill="currentColor"/>'
+    + '<ellipse cx="74" cy="60" rx="46" ry="23" fill="currentColor"/><circle cx="48" cy="55" r="4" fill="#fff"/></svg>';
+
+  function $(id) { return document.getElementById(id); }
+
+  // 画面の部品を作る。文字は必ず文字のまま入れる（HTML として扱わない）
+  function el(tag, attrs) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      var value = attrs[key];
+      if (value === null || value === undefined || value === false) return;
+      if (typeof value === "function") node[key] = value;
+      else if (key === "testid") node.dataset.testid = value;
+      else node.setAttribute(key, value === true ? "" : value);
+    });
+    Array.prototype.slice.call(arguments, 2).forEach(function add(child) {
+      if (Array.isArray(child)) child.forEach(function (c) { add(c); });
+      else if (child !== null && child !== undefined && child !== false) node.append(child);
+    });
+    return node;
+  }
+  function button(content, onclick, attrs) {
+    return el("button", Object.assign({ type: "button", onclick: function () { onclick(); } }, attrs), content);
+  }
+
+  // 新しい画面の準備を始める。準備の間に別の画面を開いたら、isCurrent() が false になる
+  function begin() {
+    var mine = ++view;
+    return function isCurrent() { return mine === view; };
+  }
+  // 画面を入れ替える前に呼び、前の画面の写真をメモリから外す
+  function clearUrls() {
+    urls.forEach(function (u) { URL.revokeObjectURL(u); });
+    urls = [];
+  }
+  function photoUrl(bytes) {
+    var url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+    urls.push(url);
+    return url;
+  }
+  function setScreen(s) {
+    $("bar").className = s.home ? "bar home" : "bar";
+    $("bar").replaceChildren(el("div", { class: "side" }, s.left), el("h1", {}, s.title), el("div", { class: "side" }, s.right));
+    $("main").replaceChildren.apply($("main"), s.main);
+    $("foot").replaceChildren.apply($("foot"), s.foot || []);
+    window.scrollTo(0, s.scroll || 0);
+  }
+
+  function noPhoto(cls) {
+    var node = el("span", { class: cls ? "nopic " + cls : "nopic", role: "img", "aria-label": "写真なし" });
+    node.innerHTML = FISH; // 決まった絵だけ（ユーザーの文字は入らない）
+    return node;
+  }
+  function number(n) { return n.toLocaleString("ja-JP"); }
+  // thisYear と同じ年なら、年を省く
+  function dateText(date, thisYear) {
+    var p = date.split("-").map(Number);
+    var week = "日月火水木金土"[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()];
+    return (thisYear === p[0] ? "" : p[0] + "/") + p[1] + "/" + p[2] + "（" + week + "）";
+  }
+
+  function toast(text) {
+    clearTimeout(toastTimer);
+    $("toast").textContent = text;
+    toastTimer = setTimeout(function () { $("toast").textContent = ""; }, 5000);
+  }
+  // mustChoose が true なら、どちらかのボタンを押すまで閉じない
+  function confirm(text, okLabel, cancelLabel, mustChoose) {
+    return new Promise(function (resolve) {
+      var dialog = el("dialog", {},
+        el("p", {}, text),
+        el("div", { class: "two" },
+          button(cancelLabel || "キャンセル", function () { dialog.close("no"); }, { class: "sub" }),
+          button(okLabel, function () { dialog.close("ok"); }, { class: "main", autofocus: mustChoose })));
+      dialog.oncancel = function (e) { if (mustChoose) e.preventDefault(); };
+      dialog.onclose = function () {
+        if (mustChoose && !dialog.returnValue) { dialog.showModal(); return; }
+        var ok = dialog.returnValue === "ok";
+        dialog.remove();
+        resolve(ok);
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  function findCover(trip, photos) {
+    return photos.find(function (p) { return p.id === trip.coverId; }) || photos[0] || null;
+  }
+
+  // ---- 一覧 ----
+  async function showList() {
+    var isCurrent = begin();
+    var trips = FL.calc.sortTrips(await FL.db.getTrips());
+    var order = (await FL.db.getMeta("fishNames")) || [];
+    var covers = {};
+    for (var i = 0; i < trips.length; i++) {
+      var photos = await FL.db.getPhotos(trips[i].id);
+      covers[trips[i].id] = { count: photos.length, photo: findCover(trips[i], photos) };
+    }
+    if (!isCurrent()) return;
+
+    var used = [];
+    trips.forEach(function (t) {
+      t.fish.forEach(function (f) { if (used.indexOf(f.name) < 0) used.push(f.name); });
+    });
+    var names = order.filter(function (n) { return used.indexOf(n) >= 0; });
+    names = names.concat(used.filter(function (n) { return names.indexOf(n) < 0; }));
+    if (names.indexOf(filter) < 0) filter = null;
+    drawList(trips, names, covers, listScroll);
+  }
+
+  function drawList(trips, names, covers, scroll) {
+    var year = Number(FL.calc.today().slice(0, 4)), total = FL.calc.yearTotal(trips, year);
+    clearUrls();
+
+    function chip(label, value) {
+      return button(label, function () {
+        filter = value;
+        drawList(trips, names, covers, window.scrollY);
+      }, { class: "chip", testid: "fish-filter", "aria-pressed": String(filter === value) });
+    }
+    function row(t) {
+      var cover = covers[t.id];
+      return button([
+        cover.photo ? el("img", { class: "pic", alt: "", src: photoUrl(cover.photo.thumb) }) : noPhoto("pic"),
+        el("span", {},
+          el("b", {}, dateText(t.date, year)),
+          t.fish.length ? el("div", {}, t.fish.map(function (f) { return f.name; }).join("・")) : null,
+          cover.count ? el("div", { class: "muted" }, "写真" + cover.count + "枚") : null)
+      ], function () {
+        listScroll = window.scrollY;
+        showTrip(t.id);
+      }, { class: "row", testid: "trip-row" });
+    }
+
+    var shown = trips.filter(function (t) {
+      return filter === null || t.fish.some(function (f) { return f.name === filter; });
+    });
+    setScreen({
+      home: true,
+      title: "釣果手帳",
+      right: FL.ui.settingsButton ? FL.ui.settingsButton() : null,
+      main: [
+        el("div", { class: "total" },
+          el("span", {}, "今年の合計"),
+          el("span", {},
+            el("b", { testid: "total-count" }, number(total.count)), "匹　",
+            el("b", { testid: "total-amount" }, number(total.amount)), "円")),
+        names.length ? el("div", { class: "chips" }, chip("すべて", null), names.map(function (n) { return chip(n, n); })) : "",
+        trips.length ? "" : el("p", {}, "まだ記録がありません。下の「＋ 登録する」を押して、写真を選んでください。")
+      ].concat(shown.map(row)),
+      foot: [button("＋ 登録する", function () {
+        listScroll = window.scrollY;
+        FL.ui.openForm(null);
+      }, { class: "main" })],
+      scroll: scroll
+    });
+  }
+
+  // ---- 見せる画面 ----
+  function fishText(f) {
+    var more = [];
+    if (f.sizeCm !== null) more.push("最大" + f.sizeCm + "cm");
+    if (f.count !== null) more.push(number(f.count) + "匹");
+    return f.name + (more.length ? "　" + more.join("・") : "");
+  }
+  function placeText(spot) {
+    if (!spot) return "";
+    var port = spot.lat === null ? null : FL.calc.nearestPort(spot.lat, spot.lon);
+    var near = port ? "近い港: " + port.name : "";
+    if (!spot.name) return near;
+    return near ? spot.name + "（" + near + "）" : spot.name;
+  }
+
+  async function showTrip(id) {
+    var isCurrent = begin();
+    var trip = await FL.db.getTrip(id);
+    var photos = await FL.db.getPhotos(id);
+    var spots = await FL.db.getSpots();
+    if (!isCurrent()) return;
+    if (!trip) return showList();
+
+    clearUrls();
+    var cover = findCover(trip, photos);
+    var ordered = cover ? [cover].concat(photos.filter(function (p) { return p !== cover; })) : [];
+    var place = placeText(spots.find(function (s) { return s.id === trip.spotId; }));
+    setScreen({
+      left: button("‹ 一覧", showList),
+      title: "釣果",
+      right: FL.ui.editButton ? FL.ui.editButton(id) : null,
+      main: [
+        ordered.length ? gallery(ordered, isCurrent) : el("div", { class: "hero" }, noPhoto()),
+        el("div", { class: "detail" },
+          el("h2", {}, dateText(trip.date)),
+          place ? el("p", { class: "muted break" }, place) : null,
+          trip.fish.map(function (f) { return el("p", { class: "break" }, fishText(f)); }),
+          trip.amount === null ? null : el("p", { class: "money" }, number(trip.amount) + "円"),
+          FL.ui.envBox ? FL.ui.envBox(trip, photos) : null,
+          trip.memo ? el("p", { class: "break" }, trip.memo) : null,
+          FL.ui.deleteButton ? FL.ui.deleteButton(id) : null)
+      ]
+    });
+  }
+
+  function gallery(photos, isCurrent) {
+    var dots = el("div", { class: "dots", role: "img" }, photos.map(function () { return el("i"); }));
+    function mark(index) {
+      Array.prototype.forEach.call(dots.children, function (d, i) { d.className = i === index ? "on" : ""; });
+      dots.setAttribute("aria-label", photos.length + "枚中" + (index + 1) + "枚目");
+    }
+    var strip = el("div", {
+      class: "photos", tabindex: "0", role: "group", "aria-label": "写真。横にずらすと次の写真が見られます",
+      onscroll: function () { mark(Math.round(strip.scrollLeft / strip.clientWidth)); }
+    }, photos.map(function (p, i) {
+      return el("img", { testid: "detail-photo", alt: "写真" + (i + 1), src: photoUrl(p.thumb) });
+    }));
+    mark(0);
+    // 先に小さい写真を出し、大きい写真を順番に読み込んで差し替える
+    (async function () {
+      for (var i = 0; i < photos.length; i++) {
+        var bytes = await FL.db.getPhotoBytes(photos[i].id);
+        if (!isCurrent()) return;
+        if (bytes) strip.children[i].src = photoUrl(bytes);
+      }
+    })().catch(function () { if (isCurrent()) toast("大きい写真を読み込めませんでした"); });
+    return el("div", { class: "hero" }, strip, photos.length > 1 ? dots : null);
+  }
+
+  return {
+    el: el, button: button, begin: begin, clearUrls: clearUrls, photoUrl: photoUrl, setScreen: setScreen,
+    number: number, dateText: dateText, findCover: findCover,
+    toast: toast, confirm: confirm, showList: showList, showTrip: showTrip,
+    resetList: function () { filter = null; listScroll = 0; }
+  };
+})();
+
+// ---- 登録・編集・削除 ----
+(function () {
+  var ui = FL.ui, calc = FL.calc, el = ui.el, button = ui.button;
+  var NEW_SPOT = "__new";
+  var form = null; // 開いている登録・編集の画面（なければ null）
+
+  function copy(x) { return JSON.parse(JSON.stringify(x)); }
+  function text(n) { return n === null ? "" : String(n); }
+  function tryNumber(value, integer) {
+    try { return calc.parseNumber(value, { integer: integer }); } catch (e) { return null; }
+  }
+
+  // ---- 書きかけを残す ----
+  function writeDraft(f) {
+    clearTimeout(f.timer);
+    // 前の書き込みが終わってから、そのときの最新の内容を書く
+    f.writing = f.writing.then(async function () {
+      if (f.stopped || !f.dirty) return;
+      var d = f.draft;
+      var add = d.photos.filter(function (p) { return p.bytes && !f.stored[p.id]; });
+      var drop = Object.keys(f.stored).filter(function (id) {
+        return !d.photos.some(function (p) { return p.id === id; });
+      });
+      var small = Object.assign({}, d, {
+        trip: copy(d.trip), newSpot: copy(d.newSpot), raw: copy(d.raw), removedIds: d.removedIds.slice(),
+        photos: d.photos.map(function (p) { var q = Object.assign({}, p); delete q.bytes; return q; })
+      });
+      await FL.db.putDraft(small, add, drop);
+      add.forEach(function (p) { f.stored[p.id] = true; });
+      drop.forEach(function (id) { delete f.stored[id]; });
+    }).catch(function () {
+      if (!f.stopped) ui.toast("書きかけを残せませんでした。このまま保存してください");
+    });
+    return f.writing;
+  }
+  function changed(f, now) {
+    f.dirty = true;
+    clearTimeout(f.timer);
+    if (now) writeDraft(f);
+    else f.timer = setTimeout(function () { writeDraft(f); }, 300);
+  }
+  function stopDraft(f) {
+    f.stopped = true;
+    clearTimeout(f.timer);
+    return f.writing;
+  }
+  function flushDraft() { return form ? writeDraft(form) : Promise.resolve(); }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushDraft();
+  });
+
+  // ---- 開く ----
+  async function openForm(tripId, resumed) {
+    var isCurrent = ui.begin();
+    var spots = await FL.db.getSpots();
+    var fishNames = (await FL.db.getMeta("fishNames")) || [];
+    var trips = await FL.db.getTrips();
+    var original = tripId ? trips.find(function (t) { return t.id === tripId; }) : null;
+    var photos = original && !resumed ? await FL.db.getPhotos(tripId) : [];
+    if (!isCurrent()) return;
+
+    var last = trips.slice().sort(function (a, b) { return b.createdAt - a.createdAt; })[0];
+    var defaults = original ? { date: original.date, spotId: original.spotId }
+      : { date: calc.today(), spotId: last ? last.spotId : null };
+    var draft = resumed;
+    if (!draft) {
+      var trip = original || {
+        id: crypto.randomUUID(), date: defaults.date, spotId: defaults.spotId, fish: [], amount: null, memo: "",
+        coverId: null, dateEdited: false, spotEdited: false, createdAt: 0, updatedAt: 0, env: null, envKey: null
+      };
+      // raw は、入力したままの文字（数字として読めなくても残す）
+      draft = { trip: trip, photos: photos, newSpot: null, manualSpot: false, removedIds: [], isNew: !original,
+                raw: { amount: text(trip.amount), sizes: {}, counts: {}, newFish: null } };
+      trip.fish.forEach(function (x) {
+        draft.raw.sizes[x.name] = text(x.sizeCm);
+        draft.raw.counts[x.name] = text(x.count);
+      });
+    }
+    form = { draft: draft, spots: spots, fishNames: fishNames, defaults: defaults, dirty: !!resumed, saving: false,
+             loading: false, stopped: false, timer: null, writing: Promise.resolve(), stored: {}, nodes: {}, urls: {} };
+    draft.photos.forEach(function (p) { if (resumed && p.bytes) form.stored[p.id] = true; });
+    drawForm(form);
+  }
+
+  function drawForm(f) {
+    var d = f.draft, n = f.nodes = {};
+    ui.begin();
+    ui.clearUrls();
+    f.urls = {};
+    ["photos", "notice", "progress", "spot", "fish", "fishInputs"].forEach(function (k) { n[k] = el("div"); });
+    n.progress.setAttribute("role", "status");
+    ["dateError", "spotError", "amountError", "error"].forEach(function (k) {
+      n[k] = el("p", { class: "error", role: "alert" });
+    });
+    n.input = el("input", { type: "file", accept: "image/*", multiple: true, id: "photo-input", testid: "photo-input",
+                            class: "file", onchange: function () { addPhotos(f); } });
+    n.date = el("input", { type: "date", id: "form-date", testid: "form-date", onchange: function () {
+      d.trip.date = n.date.value;
+      d.trip.dateEdited = true;
+      changed(f);
+    } });
+    n.amount = el("input", { id: "form-amount", testid: "form-amount", inputmode: "numeric", autocomplete: "off",
+                             oninput: function () {
+      d.raw.amount = n.amount.value;
+      d.trip.amount = tryNumber(n.amount.value, true);
+      changed(f);
+    } });
+    n.amount.value = d.raw.amount;
+    n.memo = el("textarea", { id: "form-memo", testid: "form-memo", rows: "3", oninput: function () {
+      d.trip.memo = n.memo.value;
+      changed(f);
+    } });
+    n.memo.value = d.trip.memo;
+    n.save = button("保存する", function () { save(f); }, { class: "main", testid: "save" });
+    n.ask = ui.askButton ? ui.askButton() : null;
+
+    ui.setScreen({
+      left: button("閉じる", function () { close(f); }),
+      title: d.isNew ? "登録" : "編集",
+      main: [
+        el("div", { class: "form" },
+          n.photos,
+          el("div", { class: "pick" }, n.input, el("label", { class: "sub", for: "photo-input" }, "写真を選ぶ")),
+          n.progress, n.notice,
+          el("label", { for: "form-date" }, "日付"), n.date, n.dateError,
+          el("label", { for: "form-spot" }, "釣り場"), n.spot, n.spotError,
+          el("div", { class: "label" }, "魚（押して選ぶ）"), n.fish, n.fishInputs,
+          el("label", { for: "form-amount" }, "金額（円）"),
+          el("div", { class: n.ask ? "pair" : "" }, n.amount, n.ask), n.amountError,
+          el("label", { for: "form-memo" }, "メモ"), n.memo, n.error)
+      ],
+      foot: [n.save]
+    });
+    drawPhotos(f);
+    drawAuto(f);
+    drawFish(f);
+    setBusy(f);
+  }
+  function setBusy(f) {
+    var busy = f.loading || f.saving;
+    [f.nodes.save, f.nodes.ask, f.nodes.input].forEach(function (x) { if (x) x.disabled = busy; });
+  }
+
+  // ---- 写真 ----
+  function drawPhotos(f) {
+    var d = f.draft, cover = ui.findCover(d.trip, d.photos);
+    f.nodes.photos.className = "thumbs";
+    f.nodes.photos.replaceChildren.apply(f.nodes.photos, d.photos.map(function (p, i) {
+      if (!f.urls[p.id]) f.urls[p.id] = ui.photoUrl(p.thumb);
+      return el("div", {},
+        button([el("img", { alt: "", src: f.urls[p.id] }), p === cover ? el("em", {}, "★") : null], function () {
+          d.trip.coverId = p.id;
+          drawPhotos(f);
+          changed(f);
+        }, { class: "thumb", testid: "form-photo", "aria-pressed": String(p === cover),
+             "aria-label": "写真" + (i + 1) + "を代表にする" }),
+        button("外す", function () {
+          if (f.loading || f.saving) return;
+          d.photos = d.photos.filter(function (x) { return x !== p; });
+          if (!p.bytes) d.removedIds.push(p.id); // 保存してある写真は、保存するときに消す
+          if (d.trip.coverId === p.id) d.trip.coverId = null;
+          autoFill(f);
+          drawPhotos(f);
+          drawAuto(f);
+          changed(f, true);
+        }, { class: "link", testid: "remove-photo", "aria-label": "写真" + (i + 1) + "を外す" }));
+    }));
+
+    var days = d.photos.filter(function (p) { return p.takenAt; }).map(function (p) { return p.takenAt.slice(0, 10); }).sort();
+    var far = days.length > 1 && calc.dayDiff(days[0], days[days.length - 1]) >= 2;
+    f.nodes.notice.className = far ? "notice" : "";
+    f.nodes.notice.textContent = far ? "写真の日付が離れています。別の釣行の写真が入っていないか確かめてください" : "";
+  }
+
+  async function addPhotos(f) {
+    var files = Array.from(f.nodes.input.files), failed = 0;
+    if (!files.length || f.loading || f.saving) return;
+    f.loading = true;
+    f.dirty = true;
+    setBusy(f);
+    for (var i = 0; i < files.length; i++) {
+      f.nodes.progress.textContent = "写真を読み込んでいます（" + (i + 1) + "/" + files.length + "）";
+      var info = null;
+      try { info = await FL.photo.load(files[i]); } catch (e) { failed++; }
+      if (form !== f || f.stopped) return; // 読み込みの途中で閉じた
+      if (!info) continue;
+      var orders = f.draft.photos.map(function (p) { return p.order; });
+      f.draft.photos.push(Object.assign({
+        id: crypto.randomUUID(), tripId: f.draft.trip.id, order: Math.max.apply(null, [-1].concat(orders)) + 1
+      }, info));
+      autoFill(f);
+      drawPhotos(f);
+      drawAuto(f);
+      changed(f, true);
+    }
+    f.nodes.input.value = ""; // 同じ写真を選び直せるように
+    f.nodes.progress.textContent = failed ? failed + "枚は読み込めませんでした" : "";
+    f.loading = false;
+    setBusy(f);
+  }
+
+  // ---- 日付と釣り場（手で直していなければ、写真から決める） ----
+  function autoFill(f) {
+    var d = f.draft, t = d.trip;
+    if (!t.dateEdited) {
+      var first = calc.firstPhoto(d.photos);
+      t.date = first ? first.takenAt.slice(0, 10) : f.defaults.date;
+    }
+    if (t.spotEdited) return;
+    var p = calc.placePhoto(d.photos);
+    if (!p) {
+      t.spotId = f.defaults.spotId;
+      d.newSpot = null;
+      return;
+    }
+    var now = f.spots.find(function (s) { return s.id === t.spotId; });
+    if (now && now.lat !== null && calc.distanceKm(now, p) <= 0.5) return;
+    var near = calc.findSpot(f.spots, p.lat, p.lon);
+    d.newSpot = near ? null : { id: d.newSpot ? d.newSpot.id : crypto.randomUUID(), name: "", lat: p.lat, lon: p.lon, updatedAt: 0 };
+    t.spotId = near ? near.id : d.newSpot.id;
+  }
+
+  function spotLabel(s) {
+    if (s.name) return s.name;
+    var port = s.lat === null ? null : calc.nearestPort(s.lat, s.lon);
+    return port ? "名前なし（近い港: " + port.name + "）" : "名前なしの釣り場";
+  }
+  function drawAuto(f) {
+    var d = f.draft, t = d.trip, n = f.nodes;
+    n.date.value = t.date;
+
+    var list = f.spots.map(function (s) { return d.newSpot && d.newSpot.id === s.id ? d.newSpot : s; });
+    if (d.newSpot && !d.manualSpot && list.indexOf(d.newSpot) < 0) list.unshift(d.newSpot);
+    var select = el("select", { id: "form-spot", testid: "form-spot", onchange: function () {
+      var value = select.value;
+      t.spotEdited = true;
+      d.manualSpot = value === NEW_SPOT;
+      d.newSpot = d.manualSpot ? { id: crypto.randomUUID(), name: "", lat: null, lon: null, updatedAt: 0 } : null;
+      t.spotId = d.manualSpot ? d.newSpot.id : value || null;
+      drawAuto(f);
+      changed(f);
+    } },
+      el("option", { value: "" }, "選ばない"),
+      list.map(function (s) { return el("option", { value: s.id }, spotLabel(s)); }),
+      el("option", { value: NEW_SPOT }, "新しい釣り場"));
+    select.value = d.manualSpot ? NEW_SPOT : t.spotId || "";
+
+    var current = d.manualSpot ? d.newSpot : list.find(function (s) { return s.id === t.spotId; });
+    var name = null;
+    if (current) {
+      name = el("input", { testid: "new-spot-name", autocomplete: "off", "aria-label": "釣り場の名前",
+                           placeholder: d.manualSpot ? "釣り場の名前" : "釣り場の名前（付けたいときだけ）",
+                           oninput: function () {
+        if (!d.newSpot) d.newSpot = Object.assign({}, current);
+        d.newSpot.name = name.value;
+        t.spotEdited = true;
+        changed(f);
+      } });
+      name.value = current.name;
+    }
+    n.spot.className = "stack";
+    n.spot.replaceChildren.apply(n.spot, name ? [select, name] : [select]);
+  }
+
+  // ---- 魚 ----
+  function pickFish(f, rawName) {
+    var name = rawName.trim(), t = f.draft.trip;
+    if (!name) return;
+    if (f.fishNames.indexOf(name) < 0) f.fishNames.push(name);
+    if (!t.fish.some(function (x) { return x.name === name; })) {
+      t.fish.push({ name: name, sizeCm: tryNumber(f.draft.raw.sizes[name] || "", false),
+                    count: tryNumber(f.draft.raw.counts[name] || "", true) });
+    }
+  }
+  function takeTypedFish(f) {
+    if (f.draft.raw.newFish !== null) pickFish(f, f.draft.raw.newFish);
+    f.draft.raw.newFish = null;
+  }
+
+  function drawFish(f) {
+    var d = f.draft, t = d.trip, raw = d.raw, n = f.nodes;
+    var names = f.fishNames.concat(t.fish.map(function (x) { return x.name; }).filter(function (x) {
+      return f.fishNames.indexOf(x) < 0;
+    }));
+    var adding = null;
+    if (raw.newFish !== null) {
+      adding = el("input", { testid: "new-fish-name", autocomplete: "off", "aria-label": "新しい魚の名前", placeholder: "魚の名前",
+                             oninput: function () { raw.newFish = adding.value; changed(f); } });
+      adding.value = raw.newFish;
+    }
+    n.fish.replaceChildren(
+      el("div", { class: "chips" },
+        names.map(function (name) {
+          var on = t.fish.some(function (x) { return x.name === name; });
+          return button(name, function () {
+            if (on) t.fish = t.fish.filter(function (x) { return x.name !== name; });
+            else pickFish(f, name);
+            drawFish(f);
+            changed(f);
+          }, { class: "chip", testid: "fish-chip", "aria-pressed": String(on) });
+        }),
+        button("＋", function () {
+          if (raw.newFish === null) raw.newFish = "";
+          drawFish(f);
+          n.fish.querySelector("input").focus();
+        }, { class: "chip", "aria-label": "魚を足す" })),
+      adding ? el("div", { class: "pair" }, adding, button("追加", function () {
+        takeTypedFish(f);
+        drawFish(f);
+        changed(f);
+      }, { class: "sub" })) : "");
+
+    n.fishErrors = {};
+    function field(fish, store, key, integer, label, unit, testid) {
+      var input = el("input", { testid: testid, inputmode: integer ? "numeric" : "decimal", autocomplete: "off",
+                                "aria-label": fish.name + "の" + label, oninput: function () {
+        store[fish.name] = input.value;
+        fish[key] = tryNumber(input.value, integer);
+        changed(f);
+      } });
+      input.value = store[fish.name] || "";
+      return el("div", {}, el("span", { class: "muted" }, label + "（" + unit + "）"), input);
+    }
+    n.fishInputs.replaceChildren.apply(n.fishInputs, t.fish.map(function (fish) {
+      n.fishErrors[fish.name] = el("p", { class: "error", role: "alert" });
+      return el("div", { class: "fish" },
+        el("b", { class: "break" }, fish.name),
+        el("div", { class: "pair" },
+          field(fish, raw.sizes, "sizeCm", false, "最大サイズ", "cm", "fish-size"),
+          field(fish, raw.counts, "count", true, "数", "匹", "fish-count")),
+        n.fishErrors[fish.name]);
+    }));
+  }
+
+  // ---- 保存・閉じる ----
+  // 入力を確かめ、問題があれば欄のそばに説明を出す。問題がなければ true
+  function check(f) {
+    var d = f.draft, t = d.trip, raw = d.raw, n = f.nodes, ok = true;
+    function test(node, work) {
+      node.textContent = "";
+      try { work(); } catch (e) {
+        node.textContent = e.message;
+        if (ok) node.scrollIntoView({ block: "center" });
+        ok = false;
+      }
+    }
+    function need(value, message) { if (!value) throw new Error(message); }
+
+    takeTypedFish(f);
+    drawFish(f);
+    test(n.dateError, function () { need(/^\d{4}-\d\d-\d\d$/.test(t.date), "日付を入れてください"); });
+    test(n.spotError, function () { need(!d.manualSpot || d.newSpot.name.trim(), "釣り場の名前を入れてください"); });
+    t.fish.forEach(function (fish) {
+      test(n.fishErrors[fish.name], function () {
+        fish.sizeCm = calc.parseNumber(raw.sizes[fish.name] || "", { integer: false });
+        fish.count = calc.parseNumber(raw.counts[fish.name] || "", { integer: true });
+      });
+    });
+    test(n.amountError, function () { t.amount = calc.parseNumber(raw.amount, { integer: true }); });
+    test(n.error, function () { need(d.photos.length || t.fish.length, "写真か魚を入れてください"); });
+    return ok;
+  }
+
+  async function save(f) {
+    if (f.saving || f.loading || f.stopped || !check(f)) return;
+    f.saving = true;
+    setBusy(f);
+    var d = f.draft, now = Date.now(), trip = copy(d.trip), spot = copy(d.newSpot);
+    var cover = ui.findCover(trip, d.photos);
+    trip.coverId = cover ? cover.id : null;
+    trip.updatedAt = Math.max(now, trip.updatedAt + 1);
+    if (d.isNew) trip.createdAt = now;
+    if (spot) {
+      var place = d.manualSpot ? calc.placePhoto(d.photos) : null;
+      if (place) { spot.lat = place.lat; spot.lon = place.lon; }
+      spot.name = spot.name.trim();
+      spot.updatedAt = Math.max(now, spot.updatedAt + 1);
+    }
+    trip = FL.env.prepare(trip, d.photos, spot || f.spots.find(function (s) { return s.id === trip.spotId; }));
+    await stopDraft(f);
+    try {
+      await FL.db.saveTrip({ trip: trip, photos: d.photos, newSpot: spot, removedIds: d.removedIds });
+    } catch (e) {
+      f.nodes.error.textContent = e && e.name === "QuotaExceededError"
+        ? "保存できませんでした。iPhone の空き容量を確かめてください"
+        : "保存できませんでした。もう一度［保存する］を押してください";
+      f.nodes.error.scrollIntoView({ block: "center" });
+      f.saving = f.stopped = false;
+      setBusy(f);
+      f.dirty = true;
+      writeDraft(f);
+      return;
+    }
+    form = null;
+    ui.toast("保存しました");
+    window.dispatchEvent(new CustomEvent("trip-saved", { detail: { id: trip.id } }));
+    if (d.isNew) ui.resetList(); // 絞り込んだままだと、登録した記録が見えないことがある
+    await (d.isNew ? ui.showList() : ui.showTrip(trip.id));
+  }
+
+  async function close(f) {
+    if (f.saving || f.stopped) return;
+    if (f.dirty && !await ui.confirm("保存しないで閉じますか？", "閉じる")) return;
+    if (form !== f || f.saving || f.stopped) return;
+    await stopDraft(f);
+    form = null;
+    if (f.dirty) {
+      try { await FL.db.clearDraft(); } catch (e) { ui.toast("書きかけを消せませんでした"); }
+    }
+    await (f.draft.isNew ? ui.showList() : ui.showTrip(f.draft.trip.id));
+  }
+
+  async function removeTrip(id) {
+    if (!await ui.confirm("本当に消しますか？", "削除する")) return;
+    try {
+      await FL.db.deleteTrip(id);
+    } catch (e) {
+      ui.toast("削除できませんでした");
+      return;
+    }
+    ui.toast("削除しました");
+    await ui.showList();
+  }
+
+  ui.openForm = openForm;
+  ui.redrawForm = function () { if (form) drawForm(form); };
+  ui.flushDraft = flushDraft;
+  ui.currentDraft = function () { return form && form.draft; };
+  ui.editButton = function (id) { return button("編集", function () { openForm(id); }); };
+  ui.deleteButton = function (id) {
+    return button("この記録を削除", function () { removeTrip(id); }, { class: "link" });
+  };
+})();
+
+// ---- 外からデータを取る（取り先の URL はここだけに書く。替えるときはここを直す） ----
+FL.source = (function () {
+  var TIMEOUT = 15000;
+
+  // 15秒で打ち切る。404 などは status の付いたエラーにする
+  async function get(url, kind) {
+    var stop = new AbortController();
+    var timer = setTimeout(function () { stop.abort(); }, TIMEOUT);
+    try {
+      var res = await fetch(url, { signal: stop.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!res.ok) throw Object.assign(new Error("取得できませんでした: " + res.status), { status: res.status });
+      return await res[kind]();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    // 天気・風（Open-Meteo）。細かい場所を送らないように、位置は約1km単位に丸める
+    weather: async function (q) {
+      var base = FL.calc.dayDiff(q.date, q.today) <= 7
+        ? "https://api.open-meteo.com/v1/forecast" : "https://archive-api.open-meteo.com/v1/archive";
+      var data = await get(base + "?" + new URLSearchParams({
+        latitude: q.lat.toFixed(2), longitude: q.lon.toFixed(2), start_date: q.date, end_date: q.date,
+        hourly: "weather_code,wind_speed_10m,wind_direction_10m", wind_speed_unit: "ms", timezone: "Asia/Tokyo"
+      }), "json");
+      var h = data.hourly, i = h.time.indexOf(q.date + "T" + String(q.hour).padStart(2, "0") + ":00");
+      var v = [h.weather_code[i], h.wind_speed_10m[i], h.wind_direction_10m[i]];
+      return v.every(Number.isFinite) ? { code: v[0], windMs: v[1], windDeg: v[2] } : null;
+    },
+    // 潮位（気象庁の潮位表。港ごと・年ごとのファイル）
+    tide: async function (q) {
+      var text = await get("https://www.data.jma.go.jp/kaiyou/data/db/tide/suisan/txt/"
+        + q.date.slice(0, 4) + "/" + q.code + ".txt", "text");
+      return FL.calc.parseTide(text, q.date, q.code);
+    }
+  };
+})();
+
+// ---- 天気と潮を記録に付ける ----
+FL.env = (function () {
+  var calc = FL.calc, ui = FL.ui, el = ui.el;
+  var WIND = ["北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東",
+              "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西"];
+  // 天気の番号（WMO）[から, まで, 名前]
+  var WEATHER = [[0, 1, "晴れ"], [2, 2, "晴れ時々くもり"], [3, 3, "くもり"], [45, 48, "霧"], [51, 57, "霧雨"], [61, 67, "雨"],
+                 [71, 77, "雪"], [80, 82, "にわか雨"], [85, 86, "にわか雪"], [95, 99, "雷雨"]];
+  var queue = Promise.resolve(); // 取る処理は1つずつ順番に行う
+
+  // 写真の時刻（早い順）。釣行の日付を直していたら、同じ日数だけずらす（写真の元の時刻は変えない）
+  function times(trip, photos) {
+    var first = calc.firstPhoto(photos);
+    if (!first) return [];
+    var shift = calc.dayDiff(first.takenAt.slice(0, 10), trip.date);
+    return photos.filter(function (p) { return p.takenAt; }).map(function (p) {
+      return calc.addDays(p.takenAt.slice(0, 10), shift) + p.takenAt.slice(10);
+    }).sort();
+  }
+  // 潮位グラフを出す日
+  function tideDates(trip, photos) {
+    var days = [trip.date].concat(times(trip, photos).map(function (t) { return t.slice(0, 10); }));
+    return days.filter(function (d, i) { return days.indexOf(d) === i; }).sort();
+  }
+  function hasPlace(spot) { return !!spot && spot.lat !== null && spot.lon !== null; }
+  // 天気・潮を決める条件。これが変わったら取り直す
+  function key(trip, photos, spot) {
+    return JSON.stringify([trip.date, hasPlace(spot) ? [spot.lat, spot.lon] : null,
+                           times(trip, photos)[0] || null, tideDates(trip, photos)]);
+  }
+
+  // 保存する直前に呼ぶ。条件が変わっていたら、古い天気と潮を消した写しを返す
+  function prepare(trip, photos, spot) {
+    var k = key(trip, photos, spot);
+    if (trip.env && trip.envKey === k) return Object.assign({}, trip);
+    var port = hasPlace(spot) ? calc.nearestPort(spot.lat, spot.lon) : null;
+    return Object.assign({}, trip, { envKey: k, env: {
+      weatherState: hasPlace(spot) && times(trip, photos).length ? "pending" : "none", weather: null,
+      tideState: port ? "pending" : "none", port: port ? { code: port.code, name: port.name } : null,
+      tides: [], tideName: port ? calc.tideName(trip.date) : null
+    } });
+  }
+
+  // 天気を取る。まだ付けられないときは何もしない
+  async function fetchWeather(env, spot, time, now) {
+    var date = time.slice(0, 10), hour = Number(time.slice(11, 13));
+    // まだ来ていない時刻は予報になるので、その時刻を過ぎてから取る
+    if (new Date(date + "T" + time.slice(11, 13) + ":00:00+09:00") > now) return;
+    var w = await FL.source.weather({ lat: spot.lat, lon: spot.lon, date: date, hour: hour, today: calc.today(now) });
+    if (w) {
+      env.weather = w;
+      env.weatherState = "done";
+    }
+  }
+
+  async function fetchTide(env, dates, now) {
+    var wait = false, failure = null;
+    for (var i = 0; i < dates.length; i++) {
+      var date = dates[i];
+      if (env.tides.some(function (t) { return t.date === date; })) continue;
+      try {
+        var hourly = await FL.source.tide({ code: env.port.code, date: date });
+        if (hourly) env.tides.push({ date: date, hourly: hourly });
+        else wait = true;
+      } catch (e) {
+        // 過去の年のデータがなければ、この先も付かない。今年以降の年なら、あとで公開されるかもしれない
+        if (e.status === 404 && date.slice(0, 4) < calc.today(now).slice(0, 4)) continue;
+        wait = true;
+        failure = e;
+      }
+    }
+    env.tides.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    env.tideState = wait ? "pending" : env.tides.length ? "done" : "none";
+    if (failure) throw failure;
+  }
+
+  // 電波がなくて取れなかったとき（サーバーから返事がないとき）は false を返す
+  async function updateOne(id, now) {
+    var trip = await FL.db.getTrip(id);
+    if (!trip || !trip.env || navigator.onLine === false) return true;
+    var env = trip.env, reached = true;
+    if (env.weatherState !== "pending" && env.tideState !== "pending") return true;
+    var photos = await FL.db.getPhotos(id);
+    var spot = (await FL.db.getSpots()).find(function (s) { return s.id === trip.spotId; });
+    if (!hasPlace(spot)) return true;
+
+    async function part(work) {
+      var before = JSON.stringify(env);
+      try { await work(); } catch (e) { if (!e.status) reached = false; }
+      if (JSON.stringify(env) === before) return true;
+      if (!await FL.db.setEnv(id, trip.envKey, env)) return false; // 取っている間に直された
+      window.dispatchEvent(new CustomEvent("env-updated", { detail: { id: id } }));
+      return true;
+    }
+    var time = times(trip, photos)[0];
+    if (env.weatherState === "pending" && time
+        && !await part(function () { return fetchWeather(env, spot, time, now); })) return true;
+    if (env.tideState === "pending" && env.port) {
+      await part(function () { return fetchTide(env, tideDates(trip, photos), now); });
+    }
+    return reached;
+  }
+
+  function inOrder(work) {
+    var result = queue.then(work);
+    queue = result.catch(function (e) { console.warn("天気・潮を付けられませんでした", e); });
+    return queue;
+  }
+  function update(id, now) {
+    return inOrder(function () { return updateOne(id, now || new Date()); }).then(function () {});
+  }
+  function retryPending() {
+    return inOrder(async function () {
+      var trips = calc.sortTrips(await FL.db.getTrips());
+      for (var i = 0; i < trips.length; i++) {
+        // つながらないときは、残りを次の機会にする
+        if (trips[i].env && !await updateOne(trips[i].id, new Date())) return;
+      }
+    }).then(function () {});
+  }
+
+  // ---- 表示 ----
+  function weatherName(code) {
+    var hit = WEATHER.find(function (w) { return code >= w[0] && code <= w[1]; });
+    return hit ? hit[2] : "";
+  }
+  function windName(deg) { return WIND[Math.round(deg / 22.5) % 16]; }
+  function link(text, href) {
+    return el("a", { href: href, target: "_blank", rel: "noopener" }, text);
+  }
+
+  function weatherCredit() { return link("Weather data by Open-Meteo.com", "https://open-meteo.com/"); }
+  function tideCredit() {
+    return link("出典：気象庁ホームページ（潮位表をもとに作成）",
+                "https://www.data.jma.go.jp/kaiyou/db/tide/suisan/index.php");
+  }
+
+  function svg(tag, attrs, text) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text) node.textContent = text;
+    return node;
+  }
+  function graph(tide, port, marks) {
+    var low = Math.min.apply(null, tide.hourly), high = Math.max.apply(null, tide.hourly);
+    function x(hour) { return 20 + hour / 24 * 310; }
+    function y(cm) { return 92 - (cm - low) / Math.max(1, high - low) * 76; }
+    function level(hour) {
+      var i = Math.min(22, Math.floor(hour)), rest = Math.min(1, hour - i);
+      return tide.hourly[i] + (tide.hourly[i + 1] - tide.hourly[i]) * rest;
+    }
+    var points = tide.hourly.map(function (cm, i) { return x(i).toFixed(2) + "," + y(cm).toFixed(2); }).join(" ");
+    var day = ui.dateText(tide.date, Number(tide.date.slice(0, 4)));
+    var node = svg("svg", { class: "tide", viewBox: "0 0 350 124", role: "img", "data-testid": "tide-graph",
+      "aria-label": day + "の潮位（" + port.name + "）。最低" + low + "cm、最高" + high + "cm" });
+    node.append(
+      svg("polygon", { points: points + " " + x(23).toFixed(2) + ",100 20,100", fill: "var(--soft)" }),
+      svg("polyline", { points: points, fill: "none", stroke: "var(--accent)", "stroke-width": 3 }),
+      svg("line", { x1: 20, x2: 330, y1: 100, y2: 100, stroke: "var(--edge)" }));
+    marks.forEach(function (t) {
+      var hour = Number(t.slice(11, 13)) + Number(t.slice(14, 16)) / 60 + Number(t.slice(17, 19)) / 3600;
+      var cx = x(hour).toFixed(2), cy = y(level(hour)).toFixed(2);
+      node.append(
+        svg("line", { x1: cx, x2: cx, y1: cy, y2: 100, stroke: "var(--mark)", "stroke-dasharray": "3 3" }),
+        svg("circle", { cx: cx, cy: cy, r: 5, fill: "var(--mark)", stroke: "var(--card)", "stroke-width": 2 }));
+    });
+    [0, 6, 12, 18, 24].forEach(function (h) {
+      node.append(svg("text", { x: x(h), y: 118, "text-anchor": "middle" }, h + "時"));
+    });
+    return el("div", {},
+      el("div", { class: "muted" }, day + "の潮位（" + port.name + "）　最低" + low + "cm・最高" + high + "cm"), node);
+  }
+
+  function pendingText(env) {
+    var what = [env.weatherState === "pending" ? "天気" : "", env.tideState === "pending" ? "潮" : ""].filter(Boolean).join("と");
+    if (!what) return null;
+    return what + (navigator.onLine === false ? "は、電波がつながると付きます" : "は、あとで自動で付きます");
+  }
+
+  function envBox(trip, photos) {
+    var env = trip.env;
+    if (!env) return null;
+    var waiting = pendingText(env);
+    if (!waiting && !env.weather && !env.tideName) return null;
+    var w = env.weather, marks = times(trip, photos), marked = false;
+    var graphs = env.tides.map(function (t) {
+      var own = marks.filter(function (m) { return m.slice(0, 10) === t.date; });
+      marked = marked || own.length > 0;
+      return graph(t, env.port, own);
+    });
+    return el("div", { class: "env", testid: "env-box", "data-trip": trip.id },
+      el("div", {},
+        w ? [weatherName(w.code), windName(w.windDeg) + "の風 " + w.windMs.toFixed(1) + "m/s"].filter(Boolean).join("　") + "　" : null,
+        env.tideName ? el("b", {}, env.tideName) : null),
+      waiting ? el("div", { class: "muted" }, waiting) : null,
+      graphs,
+      marked ? el("div", { class: "muted" }, el("span", { class: "mark" }, "●"), " 写真を撮った時刻") : null,
+      w || graphs.length ? el("div", { class: "credit" },
+        w ? weatherCredit() : null, graphs.length ? tideCredit() : null) : null);
+  }
+
+  // 見せる画面を開いている間に付いたら、その部分だけを新しくする
+  async function refresh(id) {
+    var trip = await FL.db.getTrip(id), photos = await FL.db.getPhotos(id);
+    var old = document.querySelector("[data-testid=env-box]");
+    if (!trip || !old || old.dataset.trip !== id) return;
+    var fresh = envBox(trip, photos);
+    if (fresh) old.replaceWith(fresh);
+    else old.remove();
+  }
+
+  window.addEventListener("env-updated", function (e) { refresh(e.detail.id).catch(console.warn); });
+  window.addEventListener("trip-saved", function (e) { update(e.detail.id); });
+  window.addEventListener("online", function () { retryPending(); });
+  ui.envBox = envBox;
+
+  return { key: key, times: times, prepare: prepare, update: update, retryPending: retryPending,
+           weatherName: weatherName, windName: windName, weatherCredit: weatherCredit, tideCredit: tideCredit };
+})();
+
+// ---- AI に聞く（写真と文章を、iPhone の共有の画面に渡す） ----
+FL.ask = (function () {
+  var ui = FL.ui, el = ui.el, button = ui.button;
+
+  // 魚の名前と数は入れない。サイズは一番大きいものだけを入れる
+  function text(fish) {
+    var sizes = fish.map(function (f) { return f.sizeCm; }).filter(function (s) { return s !== null; });
+    return "この釣果は全部でいくら？" + (sizes.length ? " 一番大きいのは " + Math.max.apply(null, sizes) + "cm" : "");
+  }
+
+  async function open() {
+    var draft = ui.currentDraft();
+    if (!draft) return;
+    if (!draft.photos.length) {
+      ui.toast("先に写真を選んでください");
+      return;
+    }
+    var isCurrent = ui.begin(), message = text(draft.trip.fish);
+    var files = null, sharing = false, off = {}; // off は、渡さない写真
+    ui.clearUrls();
+
+    var status = el("p", { class: "break", role: "status" }, "写真を準備しています");
+    var shareButton = button("共有", share, { class: "main", testid: "share", disabled: true });
+    var thumbs = draft.photos.map(function (p, i) {
+      var node = button([el("img", { alt: "", src: ui.photoUrl(p.thumb) }), el("em", {}, "✓")], function () {
+        if (sharing) return;
+        off[i] = !off[i];
+        node.setAttribute("aria-pressed", String(!off[i]));
+        update();
+      }, { class: "thumb pickable", testid: "ask-photo", "aria-pressed": "true", "aria-label": "写真" + (i + 1) + "を渡す" });
+      return node;
+    });
+    ui.setScreen({
+      left: button("戻る", ui.redrawForm),
+      title: "AI に聞く",
+      main: [
+        el("p", {}, "渡す写真を選び、［共有］を押して、ふだん使っている AI アプリを選んでください。"),
+        el("div", { class: "thumbs" }, thumbs),
+        el("p", { class: "muted" }, "渡す文章"),
+        el("p", { class: "env break" }, message),
+        el("p", { class: "muted" }, "渡す写真には、位置や日時の情報は入りません。写っている景色や人は、そのまま渡ります。"),
+        status
+      ],
+      foot: [shareButton]
+    });
+
+    function chosen() { return files.filter(function (f, i) { return !off[i]; }); }
+    function supported() {
+      return typeof navigator.canShare === "function" && typeof navigator.share === "function"
+        && navigator.canShare({ files: chosen(), text: message });
+    }
+    function update(note) {
+      if (!files) return;
+      var some = chosen().length > 0, ok = some && supported();
+      shareButton.disabled = sharing || !ok;
+      status.textContent = some && !ok ? "このiPhoneでは共有できません" : note || "";
+    }
+
+    // 押した直後に navigator.share を呼ぶ（間に待つ処理を入れると、iPhone では共有の画面が開かない）
+    function share() {
+      if (sharing || !files || !chosen().length) return;
+      var result;
+      try {
+        result = navigator.share({ files: chosen(), text: message });
+      } catch (e) {
+        result = Promise.reject(e);
+      }
+      sharing = true;
+      update();
+      result.then(function () {
+        return "共有しました。［戻る］を押して、返ってきた金額を入れてください。";
+      }, function (e) {
+        return e && e.name === "AbortError" ? "" : "共有できませんでした";
+      }).then(function (note) {
+        sharing = false;
+        if (isCurrent()) update(note);
+      });
+    }
+
+    try {
+      // AI アプリに切り替えている間にアプリが閉じても続きから使えるように、先に書きかけを残す
+      await ui.flushDraft();
+      var ready = [];
+      for (var i = 0; i < draft.photos.length; i++) {
+        var p = draft.photos[i], bytes = p.bytes || await FL.db.getPhotoBytes(p.id);
+        if (!bytes) throw new Error("写真がありません");
+        ready.push(new File([bytes], "photo" + (i + 1) + ".jpg", { type: "image/jpeg" }));
+      }
+      if (!isCurrent()) return;
+      files = ready;
+      update();
+    } catch (e) {
+      console.warn(e);
+      if (isCurrent()) status.textContent = "写真を準備できませんでした。［戻る］を押して、もう一度試してください。";
+    }
+  }
+
+  ui.askButton = function () { return button("AI に聞く", open, { class: "sub" }); };
+  return { text: text, open: open };
+})();
+
+// ---- バックアップ ----
+// ファイルの形: "FLBK1\n"（6バイト）、説明の長さ（4バイト）、説明の SHA-256（32バイト）、説明（JSON）、写真のデータ
+FL.backup = (function () {
+  var MAGIC = "FLBK1\n", HEAD = 42;
+
+  async function sha256(buf) {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  }
+  function hex(bytes) {
+    return Array.from(bytes, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  function need(ok, what) {
+    if (!ok) throw new Error("バックアップの中身が正しくありません: " + what);
+  }
+
+  async function make() {
+    var trips = await FL.db.getTrips(), list = [], parts = [];
+    for (var i = 0; i < trips.length; i++) {
+      var photos = await FL.db.getPhotos(trips[i].id);
+      for (var k = 0; k < photos.length; k++) {
+        var info = Object.assign({}, photos[k]), thumb = info.thumb, bytes = await FL.db.getPhotoBytes(info.id);
+        need(bytes, "写真がない");
+        delete info.thumb;
+        info.thumbSize = thumb.byteLength;
+        info.dataSize = bytes.byteLength;
+        info.thumbHash = hex(await sha256(thumb));
+        info.dataHash = hex(await sha256(bytes));
+        list.push(info);
+        // 1枚ずつ Blob にして、写真をメモリに残さない
+        parts.push(new Blob([thumb, bytes]));
+      }
+    }
+    var body = new TextEncoder().encode(JSON.stringify({
+      version: 1, createdAt: Date.now(), trips: trips, spots: await FL.db.getSpots(),
+      fishNames: (await FL.db.getMeta("fishNames")) || [], photos: list
+    }));
+    var size = new DataView(new ArrayBuffer(4));
+    size.setUint32(0, body.length, true);
+    var blob = new Blob([MAGIC, size.buffer, await sha256(body), body].concat(parts), { type: "application/octet-stream" });
+    await read(blob, false); // 読み込めるファイルになっているか、渡す前に確かめる
+    return blob;
+  }
+
+  // 書き込む前に、必要な項目・種類・つながりを全部確かめる
+  function check(m) {
+    function text(v) { return typeof v === "string"; }
+    function num(v) { return typeof v === "number" && isFinite(v); }
+    function orNull(test) { return function (v) { return v === null || test(v); }; }
+    function positive(v) { return num(v) && v >= 0; }
+    function obj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+    function date(v) { return text(v) && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v + "T00:00:00Z")); }
+    function time(v) { return text(v) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && !isNaN(Date.parse(v + "Z")); }
+    function size(v) { return Number.isSafeInteger(v) && v > 0; }
+    function rows(list, name) {
+      need(Array.isArray(list), name);
+      var byId = new Map();
+      list.forEach(function (x) {
+        need(obj(x) && text(x.id) && x.id && !byId.has(x.id), name + "の id");
+        byId.set(x.id, x);
+      });
+      return byId;
+    }
+    function state(v) { return ["pending", "done", "none"].indexOf(v) >= 0; }
+    function env(e) {
+      return obj(e) && state(e.weatherState) && state(e.tideState) && orNull(text)(e.tideName)
+        && orNull(function (w) { return obj(w) && num(w.code) && num(w.windMs) && num(w.windDeg); })(e.weather)
+        && orNull(function (p) { return obj(p) && text(p.code) && text(p.name); })(e.port)
+        && Array.isArray(e.tides) && (!e.tides.length || !!e.port) && e.tides.every(function (t) {
+          return obj(t) && date(t.date) && Array.isArray(t.hourly) && t.hourly.length === 24 && t.hourly.every(num);
+        });
+    }
+
+    need(obj(m) && m.version === 1, "版");
+    need(Array.isArray(m.fishNames) && m.fishNames.every(text), "魚の名前");
+    var spots = rows(m.spots, "釣り場"), trips = rows(m.trips, "釣行"), photos = rows(m.photos, "写真");
+    spots.forEach(function (s) {
+      need(text(s.name) && orNull(num)(s.lat) && orNull(num)(s.lon) && (s.lat === null) === (s.lon === null)
+        && num(s.updatedAt), "釣り場");
+    });
+    photos.forEach(function (p) {
+      need(trips.has(p.tripId) && num(p.order) && orNull(time)(p.takenAt) && orNull(num)(p.lat) && orNull(num)(p.lon)
+        && (p.lat === null) === (p.lon === null) && size(p.thumbSize) && size(p.dataSize)
+        && text(p.thumbHash) && text(p.dataHash), "写真");
+    });
+    trips.forEach(function (t) {
+      need(date(t.date) && text(t.memo) && orNull(positive)(t.amount) && num(t.createdAt) && num(t.updatedAt)
+        && orNull(text)(t.envKey) && orNull(env)(t.env), "釣行");
+      need(Array.isArray(t.fish) && t.fish.every(function (f) {
+        return obj(f) && text(f.name) && orNull(positive)(f.sizeCm) && orNull(positive)(f.count);
+      }), "魚");
+      need(t.spotId === null || spots.has(t.spotId), "釣行の釣り場");
+      need(t.coverId === null || (photos.has(t.coverId) && photos.get(t.coverId).tripId === t.id), "代表写真");
+    });
+  }
+
+  // keep が false なら、中身を確かめるだけで、写真をメモリに残さない
+  async function read(blob, keep) {
+    need(blob.size > HEAD, "大きさ");
+    var head = await blob.slice(0, HEAD).arrayBuffer();
+    need(new TextDecoder("latin1").decode(head.slice(0, 6)) === MAGIC, "種類");
+    var at = HEAD + new DataView(head).getUint32(6, true);
+    need(at <= blob.size, "説明の長さ");
+    var body = await blob.slice(HEAD, at).arrayBuffer();
+    need(hex(await sha256(body)) === hex(new Uint8Array(head, 10, 32)), "説明が変わっている");
+    var m = JSON.parse(new TextDecoder().decode(body));
+    check(m);
+    need(m.photos.reduce(function (sum, p) { return sum + p.thumbSize + p.dataSize; }, at) === blob.size, "全体の長さ");
+
+    var photos = [], photoData = [];
+    async function piece(size, hash) {
+      var buf = await blob.slice(at, at + size).arrayBuffer();
+      need(buf.byteLength === size && hex(await sha256(buf)) === hash, "写真が変わっている");
+      at += size;
+      return buf;
+    }
+    for (var i = 0; i < m.photos.length; i++) {
+      var p = m.photos[i];
+      var thumb = await piece(p.thumbSize, p.thumbHash), bytes = await piece(p.dataSize, p.dataHash);
+      if (!keep) continue;
+      photos.push({ id: p.id, tripId: p.tripId, order: p.order, takenAt: p.takenAt, lat: p.lat, lon: p.lon, thumb: thumb });
+      photoData.push({ id: p.id, bytes: bytes });
+    }
+    return { trips: m.trips, photos: photos, photoData: photoData, spots: m.spots, fishNames: m.fishNames };
+  }
+
+  // 今の記録とバックアップを比べ、書き込む分だけを返す（まだ書き込まない）
+  function merge(current, incoming) {
+    function newer(list, old) {
+      return list.filter(function (x) {
+        var mine = old.find(function (y) { return y.id === x.id; });
+        return !mine || x.updatedAt > mine.updatedAt;
+      });
+    }
+    var trips = newer(incoming.trips, current.trips), win = new Set(trips.map(function (t) { return t.id; }));
+    var oldTrips = new Set(current.trips.map(function (t) { return t.id; }));
+    // 写真は、残す釣行のものをまとめて使う（今の写真とバックアップの写真を混ぜない）
+    var photos = incoming.photos.filter(function (p) { return win.has(p.tripId); });
+    var use = new Set(photos.map(function (p) { return p.id; }));
+    need(!current.photos.some(function (p) { return use.has(p.id) && !win.has(p.tripId); }), "写真が別の釣行のものと重なっている");
+    var updated = trips.filter(function (t) { return oldTrips.has(t.id); }).length;
+    return {
+      trips: trips, photos: photos,
+      photoData: incoming.photoData.filter(function (d) { return use.has(d.id); }),
+      removedPhotoIds: current.photos.filter(function (p) { return win.has(p.tripId) && !use.has(p.id); })
+        .map(function (p) { return p.id; }),
+      spots: newer(incoming.spots, current.spots),
+      fishNames: current.fishNames.concat(incoming.fishNames.filter(function (n) { return current.fishNames.indexOf(n) < 0; })),
+      added: trips.length - updated, updated: updated
+    };
+  }
+
+  async function restore(file) {
+    var changes;
+    try {
+      var incoming = await read(file, true);
+      var current = { trips: await FL.db.getTrips(), photos: [], spots: await FL.db.getSpots(),
+                      fishNames: (await FL.db.getMeta("fishNames")) || [] };
+      for (var i = 0; i < current.trips.length; i++) {
+        (await FL.db.getPhotos(current.trips[i].id)).forEach(function (p) { current.photos.push({ id: p.id, tripId: p.tripId }); });
+      }
+      changes = merge(current, incoming);
+    } catch (e) {
+      console.warn(e);
+      throw new Error("このファイルは読み込めません。記録は変わっていません");
+    }
+    try {
+      await FL.db.applyChanges(changes);
+    } catch (e) {
+      console.warn(e);
+      throw new Error("読み込めませんでした。" + (e && e.name === "QuotaExceededError" ? "iPhone の空き容量を確かめてください。"
+        : "もう一度試してください。") + "記録は変わっていません");
+    }
+    FL.env.retryPending();
+    return { added: changes.added, updated: changes.updated };
+  }
+
+  return { make: make, parse: function (blob) { return read(blob, true); }, merge: merge, restore: restore };
+})();
+
+// ---- 設定 ----
+(function () {
+  var ui = FL.ui, el = ui.el, button = ui.button;
+
+  async function showSettings() {
+    var isCurrent = ui.begin();
+    var last = await FL.db.getMeta("lastExportAt");
+    if (!isCurrent()) return;
+    ui.clearUrls();
+
+    var file = null, busy = false, useDownload = false;
+    var lastText = el("p", { class: "muted", testid: "last-export" });
+    var status = el("p", { class: "break", role: "status" });
+    var makeButton = button("バックアップを書き出す", prepare, { class: "main" });
+    var saveBox = el("div");
+    var input = el("input", { type: "file", id: "backup-input", testid: "backup-input", class: "file", onchange: restore });
+
+    function showLast(date) {
+      lastText.textContent = date ? "最後に書き出した日: " + ui.dateText(date) : "まだ書き出していません";
+    }
+    function setBusy(on, note) {
+      busy = on;
+      [makeButton, input].concat(Array.from(saveBox.children)).forEach(function (x) { x.disabled = on; });
+      status.textContent = note || "";
+    }
+
+    async function prepare() {
+      if (busy) return;
+      file = null;
+      saveBox.replaceChildren();
+      setBusy(true, "バックアップを作っています。このままお待ちください");
+      try {
+        var blob = await FL.backup.make();
+        file = new File([blob], "choka-backup-" + FL.calc.today() + ".flbk", { type: "application/octet-stream" });
+        saveBox.replaceChildren(button("ファイルを保存する", handOver, { class: "main" }));
+        setBusy(false, "できました。［ファイルを保存する］を押して、「ファイル」などに保存してください");
+      } catch (e) {
+        console.warn(e);
+        file = null;
+        setBusy(false, "バックアップを作れませんでした。アプリを閉じて、もう一度試してください");
+      }
+    }
+
+    async function finish() {
+      var date = FL.calc.today();
+      try {
+        await FL.db.setMeta("lastExportAt", date);
+        showLast(date);
+      } catch (e) { console.warn(e); }
+    }
+
+    // 押した直後に共有の画面を出す（間に待つ処理を入れると、iPhone では開かない）
+    function handOver() {
+      if (busy || !file) return;
+      var data = { files: [file] };
+      if (useDownload || typeof navigator.canShare !== "function" || !navigator.canShare(data)) {
+        var url = URL.createObjectURL(file);
+        var a = el("a", { href: url, download: file.name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        status.textContent = "ダウンロードを始めました。「ファイル」などに保存できたか確かめてください";
+        finish();
+        return;
+      }
+      var result = navigator.share(data);
+      setBusy(true);
+      result.then(function () {
+        setBusy(false, "ファイルを渡しました。保存できたか確かめてください");
+        return finish();
+      }, function (e) {
+        if (e && e.name === "AbortError") return setBusy(false);
+        useDownload = true;
+        setBusy(false, "共有の画面を使えませんでした。もう一度［ファイルを保存する］を押してください");
+      });
+    }
+
+    async function restore() {
+      var chosen = input.files[0];
+      if (!chosen || busy) return;
+      setBusy(true, "バックアップを読み込んでいます。このままお待ちください");
+      var note;
+      try {
+        var r = await FL.backup.restore(chosen);
+        note = r.added + "件を足し、" + r.updated + "件を新しくしました";
+      } catch (e) {
+        note = e.message;
+      }
+      input.value = ""; // 同じファイルを選び直せるように
+      setBusy(false, note);
+    }
+
+    showLast(last);
+    ui.setScreen({
+      left: button("‹ 一覧", ui.showList),
+      title: "設定",
+      main: [
+        el("div", { class: "detail" },
+          el("h2", {}, "バックアップ"),
+          el("p", {}, "機種変更やデータの消去に備えて、ときどき書き出してください。ファイルには、写真と釣り場の位置が入ります。人に渡さないでください。"),
+          lastText,
+          el("div", { class: "stack" }, makeButton, saveBox,
+            el("div", { class: "pick" }, input, el("label", { class: "sub", for: "backup-input" }, "バックアップを読み込む"))),
+          status,
+          el("p", { class: "muted" }, "読み込んでも、今ある記録は消えません。同じ記録は、新しく直したほうを残します。")),
+        el("div", { class: "detail" },
+          el("h2", {}, "天気・潮のデータ"),
+          el("p", {}, "天気を調べるため、釣り場のおおよその位置（約1km単位）を Open-Meteo に送ります。潮を調べるときは、近い港の記号と年だけを気象庁に送ります。写真・魚・金額・メモは送りません。"),
+          el("p", {}, "天気・風は推定の値です。潮位は気象庁の予測の値で、実際の潮位とは違うことがあります。潮名は、ほかのアプリなどと1日ほど違うことがあります。"),
+          el("div", { class: "credit" }, FL.env.weatherCredit(), FL.env.tideCredit()))
+      ]
+    });
+  }
+
+  ui.settingsButton = function () { return button("設定", showSettings); };
+})();
+
+// ---- 起動 ----
+FL.start = async function () {
+  await FL.ui.showList();
+  FL.env.retryPending();
+  var draft = await FL.db.getDraft();
+  if (!draft) return;
+  if (await FL.ui.confirm("書きかけの記録があります", "続きから", "捨てる", true)) {
+    await FL.ui.openForm(draft.isNew ? null : draft.trip.id, draft);
+  } else {
+    await FL.db.clearDraft();
+  }
+};
+FL.start().catch(function (err) {
+  console.warn(err);
+  FL.ui.toast("記録を開けませんでした。アプリを閉じて、もう一度開いてください。");
+});
+
+// 電波がなくても開けるように
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(function (err) { console.warn("sw.js を登録できませんでした", err); });
+}
+</script>
+</body>
+</html>
