@@ -1,7 +1,7 @@
 // 電波が弱くても、なくても、すぐ開くためのしくみ
 // 端末の中にしまったファイルをすぐ使い、新しいファイルは裏で取りに行く（次に開いたときから使う）
 // ファイルを足したら FILES に書き足し、CACHE の番号を上げる
-const CACHE = "fishing-log-v3";
+const CACHE = "fishing-log-v4";
 const FILES = ["./", "index.html", "manifest.webmanifest",
                "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 

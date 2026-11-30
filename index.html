@@ -96,6 +96,8 @@
   .file:disabled + label { opacity:.5; }
   .stack { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
   .pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; }
+  .asks { margin-top:14px; }
+  .notice p { margin:0; }
   .fish { margin-top:10px; padding:10px 14px; border:1px solid var(--line); border-radius:var(--card-r); background:var(--card); }
   .error { margin:4px 0 0; color:var(--mark); font-weight:bold; }
   .error:empty { display:none; }
@@ -593,6 +595,101 @@ FL.calc = (function () {
   };
 })();
 
+// ---- AI に渡す質問の文章と、答えの読み取り ----
+FL.answer = (function () {
+  var LAST = "分からないところは「不明」と書いてください。";
+  var SIZE = "全部の中で一番大きい魚は ";
+  var SAMPLE = ["魚: アジ 5匹 30cm", "魚: カサゴ 2匹 20cm", "金額: 1800円"];
+  // 数字の前後に付いていてもよい言葉と、読み飛ばしてよい言葉。これ以外の言葉があれば、別の魚の名前かもしれない
+  var NUMBER = /^(?:約|最大|最大約)?(\d{1,9}(?:\.\d+)?)(匹|cm)(?:くらい|ほど|前後|程度)?$/;
+  var WORD = /^(?:不明|約|最大|合計|体長|全長|サイズ|数|くらい|ほど|前後|程度|-)$/;
+
+  function question(size) {
+    return ["写真は全部、同じ1回の釣行のものです。写っている魚の種類と数、種類ごとに一番大きい魚のサイズ（cm）、全部でいくらくらいかを教えてください。",
+            "同じ魚が何枚かの写真に写っていても、1匹として数えてください。",
+            "魚の名前はカタカナで、次の形だけで答えてください。説明はいりません。",
+            LAST].concat(size === null ? [] : [SIZE + size + "cm です。"], "", SAMPLE).join("\n");
+  }
+
+  function clean(text) {
+    return text.normalize("NFKC").replace(/\*/g, "").replace(/cm/gi, "cm")
+      .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")                       // 1,800 → 1800
+      .replace(/(\d)[ \t]+(?=匹|cm|円)/g, "$1")
+      .replace(/(\d(?:匹|cm|円)?)[ \t]*[〜~‐‑–—−ー-][ \t]*(?=\d)/g, "$1~"); // 4 - 5匹 → 4~5匹
+  }
+  function squeeze(line) { return line.replace(/\s/g, ""); }
+
+  // 質問の文章のうち、答えと同じ形の見本を除く（見本を釣果として入れないため）
+  function removeSample(lines) {
+    var last = squeeze(clean(LAST)), size = squeeze(clean(SIZE)), out = [], asked = false;
+    for (var i = 0; i < lines.length; i++) {
+      out.push(lines[i]);
+      if (squeeze(lines[i]).indexOf(last) < 0) continue;
+      asked = true;
+      if (i + 1 < lines.length && squeeze(lines[i + 1]).indexOf(size) === 0) i++;
+      for (var k = 0; k < SAMPLE.length && i + 1 < lines.length && squeeze(lines[i + 1]) === squeeze(SAMPLE[k]); k++) i++;
+    }
+    return { lines: out, asked: asked };
+  }
+
+  // 「アジ 5匹 30cm」を読む。魚の名前がはっきりしなければ null、はっきりしない数字は null にする
+  function readFish(text) {
+    var rest = text.replace(/\(([^()]*)\)/g, function (all, inside) { return /\d|不明/.test(inside) ? " " + inside + " " : " "; })
+      .replace(/匹(?=[\d約最不])/g, "匹 ").trim();
+    var m = /^([^\d\s、,:・\/。]+?)(?=約|最大|不明|数匹|\d|[\s、,:・\/。]|$)/.exec(rest);
+    if (!m || /^(?:不明|なし|無し|ありません)/.test(m[1]) || !/^[ぁ-んァ-ヶー一-龠々]+$/.test(m[1])) return null;
+
+    var words = rest.slice(m[1].length).split(/[\s、,:・\/。]+/).filter(Boolean);
+    var found = { "匹": [], cm: [] };
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i], n = NUMBER.exec(w);
+      if (n) {
+        // 「4、5匹」のように、すぐ前に単位のない数字があれば使わない
+        found[n[2]].push(i && /\d$/.test(words[i - 1]) ? null : Number(n[1]));
+      } else if (/匹|cm/.test(w)) {
+        if (w.indexOf("匹") >= 0) found["匹"].push(null);
+        if (w.indexOf("cm") >= 0) found.cm.push(null);
+      } else if (!/\d/.test(w) && !WORD.test(w)) {
+        return null;
+      }
+    }
+    var count = found["匹"].length === 1 ? found["匹"][0] : null;
+    return { name: m[1], sizeCm: found.cm.length === 1 && found.cm[0] ? found.cm[0] : null,
+             count: Number.isInteger(count) ? count : null };
+  }
+
+  function readAmount(text) {
+    var m = /^(?:約|合計)?\s*¥?(\d{1,9})円?\s*(?:くらい|ほど|前後|程度)?(?:です)?[。\s]*(?:\([^()\d]*\))?$/.exec(text.trim());
+    return m ? Number(m[1]) : null;
+  }
+
+  // 数・サイズ・金額が不明なら null。skipped は読み取れなかった魚の行の数、asked は質問の文章が入っていたか
+  function parse(text) {
+    // コピーしたときに改行がなくなっていても、「魚:」「金額:」の前で分ける
+    var all = clean(text).replace(/\s+(?=[・-]?[ \t]*(?:魚|金額)[ \t]*:)/g, "\n").split(/[\r\n]+/)
+      .map(function (l) { return l.replace(/^[\s・-]+/, "").trim(); }).filter(Boolean);
+    var q = removeSample(all), fish = [], amounts = [], skipped = 0;
+    q.lines.forEach(function (line) {
+      var m = /^(魚|金額)\s*:(.*)$/.exec(line);
+      if (!m) return;
+      if (m[1] === "金額") {
+        amounts.push(readAmount(m[2]));
+        return;
+      }
+      var one = readFish(m[2]);
+      if (!one) { skipped++; return; }
+      if (one.count === 0) return;
+      var same = fish.find(function (x) { return x.name === one.name; });
+      if (!same) { fish.push(one); return; }
+      same.count = same.count === null || one.count === null ? null : same.count + one.count;
+      same.sizeCm = same.sizeCm === null || one.sizeCm === null ? null : Math.max(same.sizeCm, one.sizeCm);
+    });
+    return { fish: fish, amount: amounts.length === 1 ? amounts[0] : null, skipped: skipped, asked: q.asked };
+  }
+
+  return { question: question, parse: parse };
+})();
+
 // ---- 画面の部品・一覧・見せる画面 ----
 FL.ui = (function () {
   var view = 0, urls = [], filter = null, listScroll = 0, toastTimer = null;
@@ -912,7 +1009,8 @@ FL.ui = (function () {
       });
     }
     form = { draft: draft, spots: spots, fishNames: fishNames, defaults: defaults, dirty: !!resumed, saving: false,
-             loading: false, stopped: false, timer: null, writing: Promise.resolve(), stored: {}, nodes: {}, urls: {} };
+             loading: false, stopped: false, timer: null, writing: Promise.resolve(), stored: {}, nodes: {}, urls: {},
+             pasting: 0, answerNotes: [], answerOpen: false };
     draft.photos.forEach(function (p) { if (resumed && p.bytes) form.stored[p.id] = true; });
     drawForm(form);
   }
@@ -922,8 +1020,9 @@ FL.ui = (function () {
     ui.begin();
     ui.clearUrls();
     f.urls = {};
-    ["photos", "notice", "progress", "spot", "fish", "fishInputs"].forEach(function (k) { n[k] = el("div"); });
+    ["photos", "notice", "progress", "spot", "fish", "fishInputs", "answerBox"].forEach(function (k) { n[k] = el("div"); });
     n.progress.setAttribute("role", "status");
+    n.answerNote = el("div", { testid: "answer-note", role: "status" });
     ["dateError", "spotError", "amountError", "error"].forEach(function (k) {
       n[k] = el("p", { class: "error", role: "alert" });
     });
@@ -947,7 +1046,8 @@ FL.ui = (function () {
     } });
     n.memo.value = d.trip.memo;
     n.save = button("保存する", function () { save(f); }, { class: "main", testid: "save" });
-    n.ask = ui.askButton ? ui.askButton() : null;
+    n.ask = ui.askButton();
+    n.paste = button("答えを貼る", function () { pasteAnswer(f); }, { class: "sub", testid: "paste-answer" });
 
     ui.setScreen({
       left: button("閉じる", function () { close(f); }),
@@ -959,9 +1059,9 @@ FL.ui = (function () {
           n.progress, n.notice,
           el("label", { for: "form-date" }, "日付"), n.date, n.dateError,
           el("label", { for: "form-spot" }, "釣り場"), n.spot, n.spotError,
+          el("div", { class: "pair asks" }, n.ask, n.paste), n.answerNote, n.answerBox,
           el("div", { class: "label" }, "魚（押して選ぶ）"), n.fish, n.fishInputs,
-          el("label", { for: "form-amount" }, "金額（円）"),
-          el("div", { class: n.ask ? "pair" : "" }, n.amount, n.ask), n.amountError,
+          el("label", { for: "form-amount" }, "金額（円）"), n.amount, n.amountError,
           el("label", { for: "form-memo" }, "メモ"), n.memo, n.error)
       ],
       foot: [n.save]
@@ -969,11 +1069,12 @@ FL.ui = (function () {
     drawPhotos(f);
     drawAuto(f);
     drawFish(f);
+    drawAnswer(f);
     setBusy(f);
   }
   function setBusy(f) {
     var busy = f.loading || f.saving;
-    [f.nodes.save, f.nodes.ask, f.nodes.input].forEach(function (x) { if (x) x.disabled = busy; });
+    [f.nodes.save, f.nodes.ask, f.nodes.paste, f.nodes.input].forEach(function (x) { if (x) x.disabled = busy; });
   }
 
   // ---- 写真 ----
@@ -1165,6 +1266,93 @@ FL.ui = (function () {
           field(fish, raw.counts, "count", true, "数", "匹", "fish-count")),
         n.fishErrors[fish.name]);
     }));
+  }
+
+  // ---- AI の答えを貼る ----
+  function drawAnswer(f) {
+    var n = f.nodes;
+    n.answerNote.className = f.answerNotes.length ? "notice" : "";
+    n.answerNote.replaceChildren.apply(n.answerNote, f.answerNotes.map(function (x) { return el("p", {}, x); }));
+    if (!f.answerOpen) {
+      n.answerBox.replaceChildren();
+    } else if (!n.answerBox.firstChild) {
+      var input = el("textarea", { id: "answer-text", testid: "answer-text", rows: "4" }); // 書きかけには残さない
+      n.answerBox.replaceChildren(
+        el("label", { for: "answer-text" }, "ここに答えを貼り付けてください（長押し →「ペースト」）"), input,
+        el("div", { class: "pair asks" },
+          button("入れる", function () { useAnswer(f, input.value); }, { class: "sub" }),
+          button("やめる", function () { f.answerOpen = false; drawAnswer(f); }, { class: "sub" })));
+    }
+  }
+
+  // 押した直後に readText を呼ぶ（間に待つ処理を入れると、iPhone では読めない）
+  function pasteAnswer(f) {
+    var mine = ++f.pasting, nodes = f.nodes, result;
+    try {
+      result = navigator.clipboard.readText();
+    } catch (e) {
+      result = Promise.reject(e);
+    }
+    // 待っている間に、もう一度押した・画面が変わったときは使わない
+    function stale() { return mine !== f.pasting || f.nodes !== nodes || !canUseAnswer(f); }
+    result.then(function (answer) {
+      if (stale()) return;
+      if (!answer) f.answerOpen = true;
+      useAnswer(f, answer);
+    }, function () {
+      if (stale()) return;
+      f.answerNotes = [];
+      f.answerOpen = true;
+      drawAnswer(f);
+    });
+  }
+  function canUseAnswer(f) {
+    return form === f && !f.saving && !f.loading && !f.stopped && f.nodes.paste.isConnected;
+  }
+
+  async function useAnswer(f, answer) {
+    if (!canUseAnswer(f)) return;
+    f.pasting++; // ほかに待っている読み取りがあれば、使わない
+    var d = f.draft, t = d.trip, raw = d.raw, a = FL.answer.parse(answer), hasFish = a.fish.length > 0;
+    f.answerNotes = [];
+    if (!hasFish && a.amount === null) {
+      f.answerNotes = [a.asked ? "答えが見つかりませんでした。AI の答えをコピーしてください。"
+        : "読み取れませんでした。AI の答えをコピーして、もう一度試してください。"];
+      drawAnswer(f);
+      return;
+    }
+    drawAnswer(f);
+    if ((t.fish.length || raw.amount.trim() || (raw.newFish || "").trim())
+        && !await ui.confirm("いまの魚と金額を、AI の答えに入れ替えますか？", "入れ替える", "やめる")) return;
+    if (!canUseAnswer(f)) return;
+
+    if (hasFish) {
+      var before = t.fish.map(function (x) { return x.name; });
+      t.fish = a.fish.map(function (x) {
+        // 不明なところは、いま選んでいる同じ魚の入力を残す（選ぶのをやめた魚の古い入力は使わない）
+        var keep = before.indexOf(x.name) >= 0;
+        if (x.sizeCm !== null || !keep) raw.sizes[x.name] = text(x.sizeCm);
+        if (x.count !== null || !keep) raw.counts[x.name] = text(x.count);
+        return { name: x.name, sizeCm: tryNumber(raw.sizes[x.name] || "", false),
+                 count: tryNumber(raw.counts[x.name] || "", true) };
+      });
+      raw.newFish = null;
+    }
+    if (a.amount !== null) {
+      t.amount = a.amount;
+      raw.amount = f.nodes.amount.value = String(a.amount);
+      f.nodes.amountError.textContent = "";
+    }
+    f.answerNotes = [[hasFish ? "魚" + a.fish.length + "種類" : "", a.amount !== null ? "金額" : ""].filter(Boolean).join("と")
+      + "を入れました。合っているか確かめてから保存してください。"];
+    if (hasFish && t.fish.some(function (x) { return !(raw.counts[x.name] || "").trim(); })) {
+      f.answerNotes.push("数が空欄の魚は、1匹と数えます。");
+    }
+    if (a.skipped) f.answerNotes.push("読み取れなかった魚の行が" + a.skipped + "つあります。必要なら魚を足してください。");
+    f.answerOpen = false;
+    drawFish(f);
+    drawAnswer(f);
+    changed(f, true);
   }
 
   // ---- 保存・閉じる ----
@@ -1530,10 +1718,10 @@ FL.env = (function () {
 FL.ask = (function () {
   var ui = FL.ui, el = ui.el, button = ui.button;
 
-  // 魚の名前と数は入れない。サイズは一番大きいものだけを入れる
+  // 入力した魚の名前と数は入れない。サイズは一番大きいものだけを入れる
   function text(fish) {
     var sizes = fish.map(function (f) { return f.sizeCm; }).filter(function (s) { return s !== null; });
-    return "この釣果は全部でいくら？" + (sizes.length ? " 一番大きいのは " + Math.max.apply(null, sizes) + "cm" : "");
+    return FL.answer.question(sizes.length ? Math.max.apply(null, sizes) : null);
   }
 
   async function open() {
@@ -1596,7 +1784,7 @@ FL.ask = (function () {
       sharing = true;
       update();
       result.then(function () {
-        return "共有しました。［戻る］を押して、返ってきた金額を入れてください。";
+        return "共有しました。AI の答えをコピーして戻ったら、［戻る］→［答えを貼る］の順に押してください。";
       }, function (e) {
         return e && e.name === "AbortError" ? "" : "共有できませんでした";
       }).then(function (note) {
