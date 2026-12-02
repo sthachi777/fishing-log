@@ -922,9 +922,27 @@ FL.ui = (function () {
     return el("div", { class: "hero" }, strip, photos.length > 1 ? dots : null);
   }
 
+  // 保存・削除などはできて、そのあとの画面の読み直しだけに失敗したとき、
+  // 止まった画面のままにせず、「できた」ことを伝えて一覧を開き直せるようにする
+  async function showAfter(done, show) {
+    try {
+      await show();
+    } catch (e) {
+      console.warn(e);
+      begin();
+      clearUrls();
+      setScreen({
+        title: "釣果手帳",
+        main: [el("p", { class: "detail" }, done + "。ただ、画面を新しくできませんでした。"
+          + "下の［一覧を開き直す］を押してください。直らないときは、アプリを閉じて開き直してください")],
+        foot: [button("一覧を開き直す", function () { showAfter("記録は変わっていません", showList); }, { class: "main" })]
+      });
+    }
+  }
+
   return {
     el: el, button: button, begin: begin, clearUrls: clearUrls, photoUrl: photoUrl, setScreen: setScreen,
-    number: number, dateText: dateText, findCover: findCover,
+    number: number, dateText: dateText, findCover: findCover, showAfter: showAfter,
     toast: toast, confirm: confirm, showList: showList, showTrip: showTrip,
     resetList: function () { filter = null; listScroll = 0; }
   };
@@ -1418,7 +1436,7 @@ FL.ui = (function () {
     ui.toast("保存しました");
     window.dispatchEvent(new CustomEvent("trip-saved", { detail: { id: trip.id } }));
     if (d.isNew) ui.resetList(); // 絞り込んだままだと、登録した記録が見えないことがある
-    await (d.isNew ? ui.showList() : ui.showTrip(trip.id));
+    await ui.showAfter("保存しました", function () { return d.isNew ? ui.showList() : ui.showTrip(trip.id); });
   }
 
   async function close(f) {
@@ -1430,7 +1448,7 @@ FL.ui = (function () {
     if (f.dirty) {
       try { await FL.db.clearDraft(); } catch (e) { ui.toast("書きかけを消せませんでした"); }
     }
-    await (f.draft.isNew ? ui.showList() : ui.showTrip(f.draft.trip.id));
+    await ui.showAfter("閉じました", function () { return f.draft.isNew ? ui.showList() : ui.showTrip(f.draft.trip.id); });
   }
 
   async function removeTrip(id) {
@@ -1442,7 +1460,7 @@ FL.ui = (function () {
       return;
     }
     ui.toast("削除しました");
-    await ui.showList();
+    await ui.showAfter("削除しました", ui.showList);
   }
 
   ui.openForm = openForm;
