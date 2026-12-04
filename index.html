@@ -44,6 +44,22 @@
   .total { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 12px;
            padding:12px 16px; margin-bottom:12px; border-radius:var(--card-r); background:var(--soft); }
   .total b { font-size:22px; }
+  button.total { width:100%; border:0; text-align:left; }
+  button.total .go { flex-basis:100%; color:var(--accent); font-weight:bold; text-align:right; }
+  .tabs { display:flex; margin:0 0 12px; border:2px solid var(--accent); border-radius:var(--btn-r); overflow:hidden; }
+  .tabs button { flex:1; border:0; background:var(--card); color:var(--accent); font-weight:bold; }
+  .tabs button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+  .slist { border:1px solid var(--line); border-radius:var(--card-r); background:var(--card); overflow:hidden; }
+  .sline { padding:10px 14px; border-top:1px solid var(--line); }
+  .sline:first-child { border-top:0; }
+  .stop { display:flex; align-items:baseline; gap:10px; }
+  .stop > :first-child { flex:1; min-width:0; }
+  .snum { white-space:nowrap; }
+  .bests { margin-top:4px; }
+  .best { display:inline-block; min-height:36px; padding:4px 12px; border:1px solid var(--accent); border-radius:var(--field-r);
+          background:none; color:var(--accent); font-size:14px; text-align:left; }
+  .best.pb { border-color:var(--mark); color:var(--mark); font-weight:bold; }
+  .best.none { border-color:var(--line); color:var(--muted); }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; }
   .chip { max-width:100%; padding:8px 16px; border:1px solid var(--edge); border-radius:var(--btn-r);
           background:var(--card); overflow-wrap:anywhere; text-align:left; }
@@ -586,12 +602,96 @@ FL.calc = (function () {
     return hours;
   }
 
+  // ---- 集計（設計_集計リスト.md）。記録は読むだけで、書き換えない ----
+  // 集計の期間のボタンに出す年（今年と、記録のある年。新しい順）
+  function summaryYears(trips, thisYear) {
+    var years = [thisYear];
+    trips.forEach(function (t) {
+      var y = Number(t.date.slice(0, 4));
+      if (years.indexOf(y) < 0) years.push(y);
+    });
+    return years.sort(function (a, b) { return b - a; });
+  }
+  function spotLabel(spot) {
+    if (!spot) return "場所なし";
+    if (spot.name) return spot.name;
+    var port = spot.lat === null || spot.lat === undefined ? null : nearest(PORTS, spot.lat, spot.lon, 100);
+    return port ? "近い港: " + port.name : "場所なし";
+  }
+  // 数が空欄の魚は1匹と数える（yearTotal と同じ）
+  function fishCount(f) { return f.count === null ? 1 : f.count; }
+  function tripCount(t) {
+    return t.fish.reduce(function (n, f) { return n + fishCount(f); }, 0);
+  }
+  // period: 年（数字）または "all"
+  function summary(trips, spots, period) {
+    var all = period === "all";
+    var picked = trips.filter(function (t) { return all || t.date.slice(0, 4) === String(period); });
+    var total = { trips: 0, count: 0, amount: 0, noAmount: 0 };
+    var fish = {}, times = {}, places = {};
+
+    function group(map, key, label) {
+      if (!map[key]) map[key] = { key: key, label: label, trips: 0, count: 0, amount: 0 };
+      return map[key];
+    }
+    picked.forEach(function (t) {
+      var n = tripCount(t), amount = t.amount || 0;
+      total.trips += 1;
+      total.count += n;
+      total.amount += amount;
+      if (t.amount === null || t.amount === undefined) total.noAmount += 1;
+
+      var timeKey = all ? t.date.slice(0, 4) : t.date.slice(0, 7);
+      var timeLabel = all ? Number(timeKey) + "年" : Number(t.date.slice(5, 7)) + "月";
+      var spot = spots.find(function (s) { return s.id === t.spotId; }) || null;
+      var label = spotLabel(spot);
+      [group(times, timeKey, timeLabel), group(places, label, label)].forEach(function (g) {
+        g.trips += 1;
+        g.count += n;
+        g.amount += amount;
+      });
+
+      var seen = {};
+      t.fish.forEach(function (f) {
+        var row = fish[f.name] || (fish[f.name] = { name: f.name, trips: 0, count: 0, best: null, created: 0 });
+        if (!seen[f.name]) { row.trips += 1; seen[f.name] = true; }
+        row.count += fishCount(f);
+        if (f.sizeCm === null || f.sizeCm === undefined) return;
+        var b = row.best;
+        // 大きいほう。同じサイズなら早い日、同じ日なら先に作った釣行
+        if (!b || f.sizeCm > b.sizeCm
+            || (f.sizeCm === b.sizeCm && (t.date < b.date || (t.date === b.date && (t.createdAt || 0) < row.created)))) {
+          row.best = { sizeCm: f.sizeCm, date: t.date, tripId: t.id };
+          row.created = t.createdAt || 0;
+        }
+      });
+    });
+
+    function values(map) { return Object.keys(map).map(function (k) { return map[k]; }); }
+    function byName(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+    return {
+      total: total,
+      fish: values(fish).map(function (r) {
+        return { name: r.name, trips: r.trips, count: r.count, best: r.best };
+      }).sort(function (a, b) {
+        return b.count - a.count || b.trips - a.trips || byName(a.name, b.name);
+      }),
+      times: values(times).sort(function (a, b) { return byName(b.key, a.key); }),
+      spots: values(places).map(function (g) {
+        return { key: g.key, label: g.label, trips: g.trips, count: g.count, amount: g.amount };
+      }).sort(function (a, b) {
+        return b.trips - a.trips || b.count - a.count || byName(a.label, b.label);
+      })
+    };
+  }
+
   return {
     PORTS: PORTS, parseNumber: parseNumber, addDays: addDays, dayDiff: dayDiff, today: today,
     firstPhoto: firstPhoto, placePhoto: placePhoto, distanceKm: distanceKm,
     findSpot: function (spots, lat, lon) { return nearest(spots, lat, lon, 0.5); },
     nearestPort: function (lat, lon) { return nearest(PORTS, lat, lon, 100); },
-    yearTotal: yearTotal, sortTrips: sortTrips, tideName: tideName, parseTide: parseTide
+    yearTotal: yearTotal, sortTrips: sortTrips, tideName: tideName, parseTide: parseTide,
+    summary: summary, summaryYears: summaryYears
   };
 })();
 
@@ -693,6 +793,8 @@ FL.answer = (function () {
 // ---- 画面の部品・一覧・見せる画面 ----
 FL.ui = (function () {
   var view = 0, urls = [], filter = null, listScroll = 0, toastTimer = null;
+  // 集計で選んでいる期間（年か "all"）・切り替え・位置と、釣果の画面の戻り先
+  var sumPeriod = null, sumTab = "fish", sumScroll = 0, tripFrom = null;
   var FISH = '<svg viewBox="0 0 160 120" aria-hidden="true"><path d="M104 60l34-24q-8 24 0 48z" fill="currentColor"/>'
     + '<ellipse cx="74" cy="60" rx="46" ry="23" fill="currentColor"/><circle cx="48" cy="55" r="4" fill="#fff"/></svg>';
 
@@ -825,7 +927,7 @@ FL.ui = (function () {
           cover.count ? el("div", { class: "muted" }, "写真" + cover.count + "枚") : null)
       ], function () {
         listScroll = window.scrollY;
-        showTrip(t.id);
+        showTrip(t.id, null);
       }, { class: "row", testid: "trip-row" });
     }
 
@@ -837,11 +939,16 @@ FL.ui = (function () {
       title: "釣果手帳",
       right: FL.ui.settingsButton ? FL.ui.settingsButton() : null,
       main: [
-        el("div", { class: "total" },
+        button([
           el("span", {}, "今年の合計"),
           el("span", {},
             el("b", { testid: "total-count" }, number(total.count)), "匹　",
-            el("b", { testid: "total-amount" }, number(total.amount)), "円")),
+            el("b", { testid: "total-amount" }, number(total.amount)), "円"),
+          el("span", { class: "go" }, "集計を見る ›")
+        ], function () {
+          listScroll = window.scrollY;
+          showSummary(false);
+        }, { class: "total", testid: "open-summary" }),
         names.length ? el("div", { class: "chips" }, chip("すべて", null), names.map(function (n) { return chip(n, n); })) : "",
         trips.length ? "" : el("p", {}, "まだ記録がありません。下の「＋ 登録する」を押して、写真を選んでください。")
       ].concat(shown.map(row)),
@@ -849,6 +956,93 @@ FL.ui = (function () {
         listScroll = window.scrollY;
         FL.ui.openForm(null);
       }, { class: "main" })],
+      scroll: scroll
+    });
+  }
+
+  // ---- 集計（設計_集計リスト.md）----
+  // keep が true なら、前に選んだ期間・切り替え・位置のまま開く（釣果の画面から戻るとき）
+  async function showSummary(keep) {
+    var isCurrent = begin();
+    var thisYear = Number(FL.calc.today().slice(0, 4));
+    if (!keep || sumPeriod === null) { sumPeriod = thisYear; sumTab = "fish"; sumScroll = 0; }
+    var trips, spots;
+    try {
+      trips = await FL.db.getTrips();
+      spots = await FL.db.getSpots();
+    } catch (e) {
+      console.warn(e);
+      if (!isCurrent()) return;
+      clearUrls();
+      setScreen({
+        left: button("‹ 一覧", showList),
+        title: "集計",
+        main: [el("p", { class: "detail" }, "集計を出せませんでした。記録は変わっていません。"
+          + "［一覧］に戻ってから、もう一度開いてください")]
+      });
+      return;
+    }
+    if (!isCurrent()) return;
+    clearUrls();
+    drawSummary(trips, spots, FL.calc.summaryYears(trips, thisYear), keep ? sumScroll : 0);
+  }
+
+  function drawSummary(trips, spots, years, scroll) {
+    var all = sumPeriod === "all";
+    var s = FL.calc.summary(trips, spots, sumPeriod);
+    function redraw() { drawSummary(trips, spots, years, 0); }
+
+    function period(label, value) {
+      return button(label, function () { sumPeriod = value; redraw(); },
+        { class: "chip", testid: "summary-period", "aria-pressed": String(sumPeriod === value) });
+    }
+    function tab(label, value) {
+      return button(label, function () { sumTab = value; redraw(); },
+        { testid: "summary-tab", "aria-pressed": String(sumTab === value) });
+    }
+    function shortDate(date) {
+      var p = date.split("-").map(Number);
+      return (all ? p[0] + "/" : "") + p[1] + "/" + p[2];
+    }
+    function line(name, sub, num, extra) {
+      return el("div", { class: "sline", testid: "summary-row" },
+        el("div", { class: "stop" }, el("b", { class: "break" }, name), el("b", { class: "snum" }, num)),
+        el("div", { class: "muted" }, sub),
+        extra || null);
+    }
+    function best(f) {
+      if (!f.best) return el("div", { class: "bests" }, el("span", { class: "best none" }, "サイズなし"));
+      var label = (all ? "自己ベスト " : sumPeriod + "年の最大 ") + f.best.sizeCm + "cm（" + shortDate(f.best.date) + "）";
+      return el("div", { class: "bests" }, button(label, function () {
+        sumScroll = window.scrollY;
+        showTrip(f.best.tripId, "summary");
+      }, { class: all ? "best pb" : "best", testid: "summary-best" }));
+    }
+    function money(g) { return number(g.count) + "匹　" + number(g.amount) + "円"; }
+
+    var lines;
+    if (sumTab === "fish") {
+      lines = s.fish.map(function (f) { return line(f.name, "釣行 " + f.trips + "回", number(f.count) + "匹", best(f)); });
+    } else {
+      lines = (sumTab === "time" ? s.times : s.spots).map(function (g) {
+        return line(g.label, "釣行 " + g.trips + "回", money(g));
+      });
+    }
+    var empty = trips.length ? "この期間の記録はありません。" : "まだ記録がありません。一覧の「＋ 登録する」から登録してください。";
+
+    setScreen({
+      left: button("‹ 一覧", showList),
+      title: "集計",
+      main: [
+        el("div", { class: "chips" },
+          years.map(function (y) { return period(y + "年", y); }), period("すべて", "all")),
+        el("div", { class: "tabs" }, tab("魚", "fish"), tab("月", "time"), tab("釣り場", "spot")),
+        el("div", { class: "total", testid: "summary-total" },
+          el("span", {}, (all ? "すべて" : sumPeriod + "年") + "　釣行 " + s.total.trips + "回"),
+          el("span", {}, el("b", {}, number(s.total.count)), "匹　", el("b", {}, number(s.total.amount)), "円")),
+        s.total.noAmount ? el("p", { class: "muted" }, "金額が空欄の釣行が" + s.total.noAmount + "回あります（合計に入っていません）。") : null,
+        lines.length ? el("div", { class: "slist" }, lines) : el("p", {}, empty)
+      ],
       scroll: scroll
     });
   }
@@ -868,7 +1062,10 @@ FL.ui = (function () {
     return near ? spot.name + "（" + near + "）" : spot.name;
   }
 
-  async function showTrip(id) {
+  // from: "summary" なら左上を［‹ 集計］に、null なら［‹ 一覧］にする。省くと前と同じ
+  //（編集して保存したあとも、集計から開いたなら集計に戻れるようにする）
+  async function showTrip(id, from) {
+    if (from !== undefined) tripFrom = from;
     var isCurrent = begin();
     var trip = await FL.db.getTrip(id);
     var photos = await FL.db.getPhotos(id);
@@ -881,7 +1078,7 @@ FL.ui = (function () {
     var ordered = cover ? [cover].concat(photos.filter(function (p) { return p !== cover; })) : [];
     var place = placeText(spots.find(function (s) { return s.id === trip.spotId; }));
     setScreen({
-      left: button("‹ 一覧", showList),
+      left: tripFrom === "summary" ? button("‹ 集計", function () { showSummary(true); }) : button("‹ 一覧", showList),
       title: "釣果",
       right: FL.ui.editButton ? FL.ui.editButton(id) : null,
       main: [
@@ -943,7 +1140,7 @@ FL.ui = (function () {
   return {
     el: el, button: button, begin: begin, clearUrls: clearUrls, photoUrl: photoUrl, setScreen: setScreen,
     number: number, dateText: dateText, findCover: findCover, showAfter: showAfter,
-    toast: toast, confirm: confirm, showList: showList, showTrip: showTrip,
+    toast: toast, confirm: confirm, showList: showList, showTrip: showTrip, showSummary: showSummary,
     resetList: function () { filter = null; listScroll = 0; }
   };
 })();
