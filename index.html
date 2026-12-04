@@ -838,8 +838,10 @@ FL.ui = (function () {
   function setScreen(s) {
     $("bar").className = s.home ? "bar home" : "bar";
     $("bar").replaceChildren(el("div", { class: "side" }, s.left), el("h1", {}, s.title), el("div", { class: "side" }, s.right));
-    $("main").replaceChildren.apply($("main"), s.main);
-    $("foot").replaceChildren.apply($("foot"), s.foot || []);
+    // null などを渡すと「null」という文字が出るので、外してから入れる
+    function shown(list) { return (list || []).filter(function (x) { return x !== null && x !== undefined && x !== false; }); }
+    $("main").replaceChildren.apply($("main"), shown(s.main));
+    $("foot").replaceChildren.apply($("foot"), shown(s.foot));
     window.scrollTo(0, s.scroll || 0);
   }
 
